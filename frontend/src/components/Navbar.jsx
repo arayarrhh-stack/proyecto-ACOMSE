@@ -16,6 +16,9 @@ function Navbar() {
         <Link to="/cotizacion" className="hover:text-blue-600 transition">
             Cotización ({totalProductos})
         </Link>
+        <Link to="/mis-cotizaciones" className="hover:text-blue-600 transition">
+            Mis cotizaciones
+        </Link>
         <Link to="/admin/productos/nuevo" className="hover:text-blue-600 transition">
           Agregar producto
         </Link>

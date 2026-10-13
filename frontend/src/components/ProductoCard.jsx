@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { useCotizacion } from "../context/CotizacionContext";
 
 function ProductoCard({ producto }) {
   const [abierto, setAbierto] = useState(false);
+  const { agregar } = useCotizacion();
 
   return (
     <div className="rounded-lg shadow bg-white border border-slate-200 overflow-hidden">
@@ -16,9 +18,16 @@ function ProductoCard({ producto }) {
 
         <button
           onClick={() => setAbierto(!abierto)}
-          className="mt-3 w-full bg-blue-600 text-white font-medium py-2 rounded-md hover:bg-blue-700 transition"
+          className="mt-3 w-full border border-blue-600 text-blue-600 font-medium py-2 rounded-md hover:bg-blue-50 transition"
         >
           {abierto ? "Ocultar detalles" : "Ver detalles"}
+        </button>
+
+        <button
+          onClick={() => agregar(producto)}
+          className="mt-2 w-full bg-blue-600 text-white font-medium py-2 rounded-md hover:bg-blue-700 transition"
+        >
+          Agregar a cotización
         </button>
 
         {abierto && (

@@ -32,7 +32,7 @@ function Registro() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+    <div className="min-h-[calc(100vh-4rem)] flex items-center justify-center bg-slate-50">
       <form
         onSubmit={handleSubmit}
         className="bg-white p-8 rounded-lg shadow w-full max-w-sm space-y-4"

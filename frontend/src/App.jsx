@@ -1,29 +1,55 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { AuthProvider } from "./context/AuthContext";
 import { CotizacionProvider } from "./context/CotizacionContext";
 import Navbar from "./components/Navbar";
+import RutaProtegida from "./components/RutaProtegida";
 import Catalogo from "./pages/Catalogo";
 import Login from "./pages/Login";
 import Registro from "./pages/Registro";
-import NuevoProducto from "./pages/NuevoProducto";
 import Cotizacion from "./pages/Cotizacion";
 import MisCotizaciones from "./pages/MisCotizaciones";
+import NuevoProducto from "./pages/NuevoProducto";
 import AdminCotizaciones from "./pages/AdminCotizaciones";
 
 function App() {
   return (
     <BrowserRouter>
-      <CotizacionProvider>
-        <Navbar />
-        <Routes>
-          <Route path="/" element={<Catalogo />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/registro" element={<Registro />} />
-          <Route path="/admin/productos/nuevo" element={<NuevoProducto />} />
-          <Route path="/cotizacion" element={<Cotizacion />} />
-          <Route path="/mis-cotizaciones" element={<MisCotizaciones />} />
-          <Route path="/admin/cotizaciones" element={<AdminCotizaciones />} />
-        </Routes>
-      </CotizacionProvider>
+      <AuthProvider>
+        <CotizacionProvider>
+          <Navbar />
+          <Routes>
+            <Route path="/" element={<Catalogo />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/registro" element={<Registro />} />
+            <Route path="/cotizacion" element={<Cotizacion />} />
+
+            <Route
+              path="/mis-cotizaciones"
+              element={
+                <RutaProtegida rol="cliente">
+                  <MisCotizaciones />
+                </RutaProtegida>
+              }
+            />
+            <Route
+              path="/admin/productos/nuevo"
+              element={
+                <RutaProtegida rol="admin">
+                  <NuevoProducto />
+                </RutaProtegida>
+              }
+            />
+            <Route
+              path="/admin/cotizaciones"
+              element={
+                <RutaProtegida rol="admin">
+                  <AdminCotizaciones />
+                </RutaProtegida>
+              }
+            />
+          </Routes>
+        </CotizacionProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

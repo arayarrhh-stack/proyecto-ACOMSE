@@ -1,13 +1,25 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const { login } = useAuth();
+  const navigate = useNavigate();
 
   function handleSubmit(e) {
     e.preventDefault();
-    console.log("Intento de login:", { email, password });
+
+    const usuario = login(email, password);
+    if (!usuario) {
+      setError("Correo o contraseña incorrectos");
+      return;
+    }
+
+    setError("");
+    navigate(usuario.rol === "admin" ? "/admin/cotizaciones" : "/");
   }
 
   return (
@@ -16,14 +28,10 @@ function Login() {
         onSubmit={handleSubmit}
         className="bg-white p-8 rounded-lg shadow w-full max-w-sm space-y-4"
       >
-        <h1 className="text-2xl font-bold text-slate-800 text-center">
-          Iniciar sesión
-        </h1>
+        <h1 className="text-2xl font-bold text-slate-800 text-center">Iniciar sesión</h1>
 
         <div>
-          <label className="block text-sm font-medium text-slate-600 mb-1">
-            Correo
-          </label>
+          <label className="block text-sm font-medium text-slate-600 mb-1">Correo</label>
           <input
             type="email"
             value={email}
@@ -35,9 +43,7 @@ function Login() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium text-slate-600 mb-1">
-            Contraseña
-          </label>
+          <label className="block text-sm font-medium text-slate-600 mb-1">Contraseña</label>
           <input
             type="password"
             value={password}
@@ -46,6 +52,7 @@ function Login() {
             placeholder="••••••••"
             required
           />
+          {error && <p className="text-sm text-red-600 mt-1">{error}</p>}
         </div>
 
         <button
@@ -54,17 +61,13 @@ function Login() {
         >
           Entrar
         </button>
-        
-        <p className="text-sm text-slate-500 text-center">
-            ¿No tienes cuenta?{" "}
-            <Link
-                to="/registro"
-                className="text-blue-600 font-medium hover:underline"
-            >
-                Regístrate
-            </Link>
-        </p>
 
+        <p className="text-sm text-slate-500 text-center">
+          ¿No tienes cuenta?{" "}
+          <Link to="/registro" className="text-blue-600 font-medium hover:underline">
+            Regístrate
+          </Link>
+        </p>
       </form>
     </div>
   );

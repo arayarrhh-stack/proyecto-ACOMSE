@@ -22,6 +22,9 @@ function Navbar() {
         <Link to="/admin/productos/nuevo" className="hover:text-blue-600 transition">
           Agregar producto
         </Link>
+        <Link to="/admin/cotizaciones" className="hover:text-blue-600 transition">
+            Solicitudes
+        </Link>
         <Link to="/login" className="hover:text-blue-600 transition">
           Iniciar sesión
         </Link>

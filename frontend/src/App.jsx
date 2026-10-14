@@ -10,6 +10,7 @@ import Cotizacion from "./pages/Cotizacion";
 import MisCotizaciones from "./pages/MisCotizaciones";
 import NuevoProducto from "./pages/NuevoProducto";
 import AdminCotizaciones from "./pages/AdminCotizaciones";
+import VerificarCorreo from "./pages/VerificarCorreo";
 
 function App() {
   return (
@@ -21,6 +22,7 @@ function App() {
             <Route path="/" element={<Catalogo />} />
             <Route path="/login" element={<Login />} />
             <Route path="/registro" element={<Registro />} />
+            <Route path="/verificar-correo" element={<VerificarCorreo />} />
             <Route path="/cotizacion" element={<Cotizacion />} />
 
             <Route

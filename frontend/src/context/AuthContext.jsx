@@ -4,8 +4,9 @@ const AuthContext = createContext();
 
 // Usuarios de prueba: se reemplazan por el backend más adelante
 const usuariosDePrueba = [
-  { email: "cliente@acomse.cl", password: "Cliente123", nombre: "Juan Pérez", rol: "cliente" },
-  { email: "admin@acomse.cl", password: "Admin123", nombre: "Administradora", rol: "admin" },
+  { email: "cliente@acomse.cl", password: "Cliente123", nombre: "Juan Pérez", rol: "cliente", verificado: true },
+  { email: "nuevo@acomse.cl", password: "Nuevo1234", nombre: "Cliente nuevo", rol: "cliente", verificado: false },
+  { email: "admin@acomse.cl", password: "Admin123", nombre: "Administradora", rol: "admin", verificado: true },
 ];
 
 function leerUsuarioGuardado() {
@@ -30,6 +31,7 @@ export function AuthProvider({ children }) {
       email: encontrado.email,
       nombre: encontrado.nombre,
       rol: encontrado.rol,
+      verificado: encontrado.verificado,
     };
     setUsuario(sesion);
     try {

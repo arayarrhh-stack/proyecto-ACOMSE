@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 function Login() {
@@ -8,6 +8,7 @@ function Login() {
   const [error, setError] = useState("");
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -19,7 +20,8 @@ function Login() {
     }
 
     setError("");
-    navigate(usuario.rol === "admin" ? "/admin/cotizaciones" : "/");
+    const destino = location.state?.from;
+    navigate(destino ?? (usuario.rol === "admin" ? "/admin/cotizaciones" : "/"));
   }
 
   return (

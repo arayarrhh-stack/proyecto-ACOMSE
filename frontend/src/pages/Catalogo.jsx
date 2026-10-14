@@ -6,22 +6,25 @@ const productosDePrueba = [
     id: 1,
     nombre: "Guantes dieléctricos clase 0",
     imagen: "https://placehold.co/400x300?text=Guantes",
-    ficha: 
-      "https://placehold.co/600x800?text=Ficha+Guantes", 
+    ficha: "https://placehold.co/600x800?text=Ficha+Guantes",
+    tallas: ["8", "9", "10", "11"],
+    colores: ["Rojo", "Negro"],
   },
   {
     id: 2,
     nombre: "Pértiga de maniobra",
     imagen: "https://placehold.co/400x300?text=Pertiga",
-    ficha: 
-      "https://placehold.co/600x800?text=Ficha+Guantes", 
+    ficha: "https://placehold.co/600x800?text=Ficha+Pertiga",
+    tallas: [],
+    colores: [],
   },
   {
     id: 3,
     nombre: "Casco con aislación",
     imagen: "https://placehold.co/400x300?text=Casco",
-    ficha: 
-      "https://placehold.co/600x800?text=Ficha+Guantes", 
+    ficha: "https://placehold.co/600x800?text=Ficha+Casco",
+    tallas: [],
+    colores: ["Blanco", "Amarillo"],
   },
 ];
 

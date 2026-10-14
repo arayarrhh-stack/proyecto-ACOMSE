@@ -30,6 +30,9 @@ function ProductoCard({ producto }) {
 
       <div className="p-4">
         <h2 className="font-semibold text-lg text-slate-800">{producto.nombre}</h2>
+        <p className="text-xs text-slate-500 mt-1">
+          {producto.codigo} · {producto.categoria}
+        </p>
 
         {(tieneTallas || tieneColores) && (
           <div className="mt-3 grid grid-cols-2 gap-2">

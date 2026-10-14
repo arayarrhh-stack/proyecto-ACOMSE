@@ -11,6 +11,7 @@ import MisCotizaciones from "./pages/MisCotizaciones";
 import NuevoProducto from "./pages/NuevoProducto";
 import AdminCotizaciones from "./pages/AdminCotizaciones";
 import VerificarCorreo from "./pages/VerificarCorreo";
+import NuevaSolicitud from "./pages/NuevaSolicitud";
 
 function App() {
   return (
@@ -46,6 +47,14 @@ function App() {
               element={
                 <RutaProtegida rol="admin">
                   <AdminCotizaciones />
+                </RutaProtegida>
+              }
+            />
+            <Route
+              path="/admin/solicitudes/nueva"
+              element={
+                <RutaProtegida rol="admin">
+                  <NuevaSolicitud />
                 </RutaProtegida>
               }
             />

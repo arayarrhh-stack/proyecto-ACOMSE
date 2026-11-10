@@ -1,129 +1,111 @@
-import { useState } from "react";
-import ProductoCard from "../components/ProductoCard";
-import { productosDePrueba } from "../data/productos";
+import { useEffect, useRef, useState } from 'react'
+import ProductoCard from '../components/ProductoCard'
+import { listarProductos, listarCategorias } from '../services/catalogo'
 
+const POR_PAGINA = 24
 
+export default function Catalogo() {
+  const [texto, setTexto] = useState('')
+  const [busqueda, setBusqueda] = useState('')
+  const [categoria, setCategoria] = useState('')
+  const [pagina, setPagina] = useState(1)
+  const [categorias, setCategorias] = useState([])
+  const [datos, setDatos] = useState({ total: 0, productos: [] })
+  const [cargando, setCargando] = useState(true)
+  const [error, setError] = useState('')
+  const [intento, setIntento] = useState(0)
+  const ultima = useRef(0)
 
-// El informe pide 24 productos por página. Con pocos productos de prueba
-// usamos 6 para poder ver la paginación; se cambia a 24 al conectar el backend.
-const POR_PAGINA = 6;
+  useEffect(() => {
+    listarCategorias().then(setCategorias).catch(() => {})
+  }, [])
 
-function normalizar(texto) {
-  return texto
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-}
+  // Espera 400 ms después de escribir antes de buscar
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setBusqueda(texto)
+      setPagina(1)
+    }, 400)
+    return () => clearTimeout(t)
+  }, [texto])
 
-function Catalogo() {
-  const [busqueda, setBusqueda] = useState("");
-  const [categoria, setCategoria] = useState("Todas");
-  const [pagina, setPagina] = useState(1);
+  useEffect(() => {
+    const id = ++ultima.current
+    setCargando(true)
+    setError('')
+    listarProductos({ busqueda, categoria, pagina })
+      .then((r) => {
+        if (id === ultima.current) setDatos(r)
+      })
+      .catch((e) => {
+        if (id === ultima.current) setError(e.message)
+      })
+      .finally(() => {
+        if (id === ultima.current) setCargando(false)
+      })
+  }, [busqueda, categoria, pagina, intento])
 
-  const categorias = ["Todas", ...new Set(productosDePrueba.map((p) => p.categoria))];
-
-  const filtrados = productosDePrueba.filter((p) => {
-    const texto = normalizar(busqueda.trim());
-    const coincideTexto =
-      texto === "" ||
-      normalizar(p.nombre).includes(texto) ||
-      normalizar(p.codigo).includes(texto);
-    const coincideCategoria = categoria === "Todas" || p.categoria === categoria;
-    return coincideTexto && coincideCategoria;
-  });
-
-  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
-  const paginaActual = Math.min(pagina, totalPaginas);
-  const visibles = filtrados.slice(
-    (paginaActual - 1) * POR_PAGINA,
-    paginaActual * POR_PAGINA
-  );
-
-  function cambiarBusqueda(valor) {
-    setBusqueda(valor);
-    setPagina(1);
-  }
-
-  function cambiarCategoria(valor) {
-    setCategoria(valor);
-    setPagina(1);
-  }
-
-  function irAPagina(numero) {
-    setPagina(numero);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  const totalPaginas = Math.max(1, Math.ceil(datos.total / POR_PAGINA))
 
   return (
-    <div className="p-8">
-      <h1 className="text-3xl font-bold text-slate-800 mb-6">Catálogo Técnico</h1>
+    <main className="max-w-6xl mx-auto p-4">
+      <h1 className="text-2xl font-bold mb-4">Catálogo de productos</h1>
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <input
-          type="text"
-          value={busqueda}
-          onChange={(e) => cambiarBusqueda(e.target.value)}
-          placeholder="Buscar por nombre o código..."
-          className="w-full sm:max-w-md border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          type="search"
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+          placeholder="Buscar producto por nombre o código"
+          className="flex-1 border rounded px-3 py-2"
         />
         <select
           value={categoria}
-          onChange={(e) => cambiarCategoria(e.target.value)}
-          className="w-full sm:w-64 border border-slate-300 rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          aria-label="Filtrar por categoría"
+          onChange={(e) => {
+            setCategoria(e.target.value)
+            setPagina(1)
+          }}
+          className="border rounded px-3 py-2"
         >
+          <option value="">Todas las categorías</option>
           {categorias.map((c) => (
-            <option key={c} value={c}>
-              {c === "Todas" ? "Todas las categorías" : c}
-            </option>
+            <option key={c.id} value={c.id}>{c.nombre}</option>
           ))}
         </select>
       </div>
 
-      {visibles.length > 0 ? (
-        <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 items-start">
-            {visibles.map((producto) => (
-              <ProductoCard key={producto.id} producto={producto} />
-            ))}
-          </div>
-
-          {totalPaginas > 1 && (
-            <div className="mt-8 flex items-center justify-center gap-4 text-sm">
-              <button
-                onClick={() => irAPagina(paginaActual - 1)}
-                disabled={paginaActual === 1}
-                className="px-4 py-2 border border-slate-300 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Anterior
-              </button>
-              <span className="text-slate-600">
-                Página {paginaActual} de {totalPaginas}
-              </span>
-              <button
-                onClick={() => irAPagina(paginaActual + 1)}
-                disabled={paginaActual === totalPaginas}
-                className="px-4 py-2 border border-slate-300 rounded-md hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Siguiente
-              </button>
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="bg-white border border-slate-200 rounded-lg shadow p-6 max-w-xl">
-          <p className="font-semibold text-slate-800 mb-1">
-            No encontramos productos con esa búsqueda.
-          </p>
-          <p className="text-sm text-slate-500">
-            Prueba con otro nombre o código, o cambia la categoría. Si no lo
-            encuentras, el asistente de orientación o el contacto de ACOMSE
-            pueden ayudarte.
-          </p>
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 rounded p-4 mb-4">
+          <p>{error}</p>
+          <button onClick={() => setIntento((n) => n + 1)} className="underline mt-2">
+            Reintentar
+          </button>
         </div>
       )}
-    </div>
-  );
-}
 
-export default Catalogo;
+      {cargando && !error && <p className="text-gray-500">Cargando productos…</p>}
+
+      {!cargando && !error && datos.productos.length === 0 && (
+        <p className="text-gray-500">No se encontraron productos.</p>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {datos.productos.map((p) => (
+          <ProductoCard key={p.id} producto={p} />
+        ))}
+      </div>
+
+      {totalPaginas > 1 && (
+        <div className="flex items-center justify-center gap-4 mt-6">
+          <button disabled={pagina <= 1} onClick={() => setPagina((p) => p - 1)} className="px-3 py-1 border rounded disabled:opacity-40">
+            Anterior
+          </button>
+          <span className="text-sm">Página {pagina} de {totalPaginas}</span>
+          <button disabled={pagina >= totalPaginas} onClick={() => setPagina((p) => p + 1)} className="px-3 py-1 border rounded disabled:opacity-40">
+            Siguiente
+          </button>
+        </div>
+      )}
+    </main>
+  )
+}

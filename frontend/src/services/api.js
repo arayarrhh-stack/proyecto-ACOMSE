@@ -41,7 +41,7 @@ export async function pedir(ruta, { metodo = 'GET', cuerpo } = {}) {
   if (!respuesta.ok) {
     let mensaje = 'Ocurrió un error. Inténtalo nuevamente.'
     if (respuesta.status >= 500) mensaje = 'Error del servidor. ¿Está corriendo el backend?'
-    else if (datos?.detail) mensaje = datos.detail
+    else if (datos?.detalle || datos?.detail) mensaje = datos.detalle || datos.detail
     throw new ErrorApi(mensaje, respuesta.status, datos)
   }
   return datos

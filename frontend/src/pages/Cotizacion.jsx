@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCotizacion } from "../context/CotizacionContext";
 import { useAuth } from "../context/AuthContext";
+import { enviarSolicitud } from "../services/solicitudes";
 
 const MAX_OBSERVACIONES = 1000;
 
@@ -14,8 +15,10 @@ function Cotizacion() {
   const navigate = useNavigate();
   const [observaciones, setObservaciones] = useState("");
   const [folio, setFolio] = useState(null);
+  const [enviando, setEnviando] = useState(false);
+  const [error, setError] = useState("");
 
-  function enviarSolicitud() {
+  async function enviar() {
     if (!usuario) {
       // el carrito se conserva mientras la persona inicia sesión
       navigate("/login", { state: { from: "/cotizacion" } });
@@ -23,11 +26,18 @@ function Cotizacion() {
     }
     if (!usuario.verificado) return;
 
-    // Cuando exista el backend, aquí se enviará la solicitud y el servidor devolverá el folio
-    console.log("Solicitud de cotización:", { items, observaciones });
-    setFolio(`COT-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`);
-    vaciar();
-    setObservaciones("");
+    setError("");
+    setEnviando(true);
+    try {
+      const solicitud = await enviarSolicitud(items, observaciones);
+      setFolio(solicitud.folio);
+      vaciar();
+      setObservaciones("");
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setEnviando(false);
+    }
   }
 
   if (folio) {
@@ -80,11 +90,17 @@ function Cotizacion() {
             key={item.lineaId}
             className="flex flex-wrap items-center gap-4 bg-white border border-slate-200 rounded-lg shadow p-3"
           >
+          {item.imagen ? (
             <img
               src={item.imagen}
               alt={item.nombre}
               className="w-20 h-20 object-cover rounded-md"
             />
+          ) : (
+            <div className="w-20 h-20 rounded-md bg-slate-100 flex items-center justify-center text-xs text-slate-400">
+              Sin imagen
+            </div>
+          )}
 
             <div className="flex-1 min-w-[10rem]">
               <p className="font-semibold text-slate-800">{item.nombre}</p>
@@ -173,12 +189,25 @@ function Cotizacion() {
         </p>
       )}
 
+
+
+
+      {error && (
+        <p className="mt-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md p-3">
+          {error}
+        </p>
+      )}
+
       <button
-        onClick={enviarSolicitud}
-        disabled={sinVerificar}
+        onClick={enviar}
+        disabled={sinVerificar || enviando}
         className="mt-4 w-full bg-blue-600 text-white font-semibold py-2 rounded-md hover:bg-blue-700 transition disabled:bg-slate-300 disabled:cursor-not-allowed"
       >
-        {usuario ? "Enviar solicitud de cotización" : "Iniciar sesión para enviar"}
+        {enviando
+          ? "Enviando…"
+          : usuario
+          ? "Enviar solicitud de cotización"
+          : "Iniciar sesión para enviar"}
       </button>
     </div>
   );

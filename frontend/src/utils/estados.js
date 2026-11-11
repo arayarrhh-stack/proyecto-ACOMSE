@@ -15,3 +15,14 @@ export const coloresEstado = {
   Rechazada: "bg-red-100 text-red-800",
   Vencida: "bg-slate-200 text-slate-700",
 };
+
+
+
+export const estadoDesdeBackend = {
+  recibida: "Recibida",
+  en_cotizacion_proveedor: "En cotización con proveedor",
+  cotizacion_enviada: "Cotización enviada",
+  aceptada: "Aceptada",
+  rechazada: "Rechazada",
+  vencida: "Vencida",
+};

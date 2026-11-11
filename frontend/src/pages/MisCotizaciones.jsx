@@ -1,37 +1,24 @@
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { coloresEstado } from "../utils/estados";
+import { coloresEstado, estadoDesdeBackend } from "../utils/estados";
+import { listarSolicitudes } from "../services/solicitudes";
 
-const cotizacionesDePrueba = [
-  {
-    folio: "COT-2026-00105",
-    fecha: "10-10-2026",
-    estado: "Recibida",
-    observaciones: "",
-    documento: false,
-    productos: [{ nombre: "Pértiga de maniobra", talla: "", color: "", cantidad: 2 }],
-  },
-  {
-    folio: "COT-2026-00101",
-    fecha: "02-10-2026",
-    estado: "Cotización enviada",
-    observaciones: "Entrega en Antofagasta antes de fin de mes.",
-    documento: true,
-    productos: [
-      { nombre: "Guantes dieléctricos clase 0", talla: "9", color: "Rojo", cantidad: 10 },
-      { nombre: "Casco con aislación", talla: "", color: "Blanco", cantidad: 5 },
-    ],
-  },
-  {
-    folio: "COT-2026-00098",
-    fecha: "21-09-2026",
-    estado: "Aceptada",
-    observaciones: "",
-    documento: true,
-    productos: [
-      { nombre: "Careta facial para arco eléctrico", talla: "", color: "", cantidad: 3 },
-    ],
-  },
-];
+function adaptarSolicitud(s) {
+  return {
+    folio: s.folio,
+    fecha: new Date(s.creado_en).toLocaleDateString("es-CL"),
+    estado: estadoDesdeBackend[s.estado] ?? s.estado,
+    observaciones: s.observaciones,
+    documento: false, // el PDF aún no existe en el backend
+    productos: s.lineas.map((l) => ({
+      id: l.id,
+      nombre: l.producto_nombre,
+      talla: l.talla,
+      color: l.color,
+      cantidad: l.cantidad,
+    })),
+  };
+}
 
 function describirVariante(p) {
   return [p.talla && `Talla ${p.talla}`, p.color].filter(Boolean).join(" · ");
@@ -41,13 +28,26 @@ function descargar(cot) {
   // Cuando exista el backend, aquí se descargará el PDF emitido por el servidor
   console.log("Descargar cotización:", cot.folio);
 }
-
 function MisCotizaciones() {
+  const [cotizaciones, setCotizaciones] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    listarSolicitudes()
+      .then((datos) => setCotizaciones(datos.map(adaptarSolicitud)))
+      .catch((e) => setError(e.message))
+      .finally(() => setCargando(false));
+  }, []);
   return (
     <div className="p-8 max-w-3xl">
       <h1 className="text-3xl font-bold text-slate-800 mb-6">Mis cotizaciones</h1>
 
-      {cotizacionesDePrueba.length === 0 ? (
+      {cargando ? (
+        <p className="text-slate-500">Cargando…</p>
+      ) : error ? (
+        <p className="text-red-700">{error}</p>
+      ) : cotizaciones.length === 0 ? (
         <div>
           <p className="text-slate-500 mb-4">Aún no has enviado cotizaciones.</p>
           <Link to="/" className="text-blue-600 font-medium hover:underline">
@@ -56,7 +56,7 @@ function MisCotizaciones() {
         </div>
       ) : (
         <div className="space-y-4">
-          {cotizacionesDePrueba.map((cot) => (
+          {cotizaciones.map((cot) => (
             <div
               key={cot.folio}
               className="bg-white border border-slate-200 rounded-lg shadow p-4"
@@ -78,7 +78,7 @@ function MisCotizaciones() {
               <ul className="text-sm text-slate-600 space-y-2 border-t border-slate-200 pt-3">
                 {cot.productos.map((p) => (
                   <li
-                    key={`${p.nombre}-${p.talla}-${p.color}`}
+                    key={p.id}
                     className="flex justify-between gap-3"
                   >
                     <span>

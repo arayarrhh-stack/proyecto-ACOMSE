@@ -1,102 +1,83 @@
-import { useState } from "react";
-import { useCotizacion } from "../context/CotizacionContext";
+import { useState } from 'react'
+import { useCotizacion } from '../context/CotizacionContext'
 
-const selector =
-  "w-full border border-slate-300 rounded-md px-2 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500";
-
-function ProductoCard({ producto }) {
-  const [abierto, setAbierto] = useState(false);
-  const [talla, setTalla] = useState(producto.tallas?.[0] ?? "");
-  const [color, setColor] = useState(producto.colores?.[0] ?? "");
-  const [agregado, setAgregado] = useState(false);
-  const { agregar } = useCotizacion();
-
-  function handleAgregar() {
-    agregar(producto, { talla, color });
-    setAgregado(true);
-    setTimeout(() => setAgregado(false), 1500);
-  }
-
-  const tieneTallas = producto.tallas?.length > 0;
-  const tieneColores = producto.colores?.length > 0;
-
+function Fila({ etiqueta, valor }) {
+  if (valor === null || valor === undefined || valor === '') return null
   return (
-    <div className="rounded-lg shadow bg-white border border-slate-200 overflow-hidden">
-      <img
-        src={producto.imagen}
-        alt={producto.nombre}
-        className="w-full h-48 object-cover"
-      />
-
-      <div className="p-4">
-        <h2 className="font-semibold text-lg text-slate-800">{producto.nombre}</h2>
-        <p className="text-xs text-slate-500 mt-1">
-          {producto.codigo} · {producto.categoria}
-        </p>
-
-        {(tieneTallas || tieneColores) && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
-            {tieneTallas && (
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Talla</label>
-                <select
-                  value={talla}
-                  onChange={(e) => setTalla(e.target.value)}
-                  className={selector}
-                >
-                  {producto.tallas.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            {tieneColores && (
-              <div>
-                <label className="block text-xs text-slate-500 mb-1">Color</label>
-                <select
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  className={selector}
-                >
-                  {producto.colores.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        )}
-
-        <button
-          onClick={() => setAbierto(!abierto)}
-          className="mt-3 w-full border border-blue-600 text-blue-600 font-medium py-2 rounded-md hover:bg-blue-50 transition"
-        >
-          {abierto ? "Ocultar detalles" : "Ver detalles"}
-        </button>
-
-        <button
-          onClick={handleAgregar}
-          className="mt-2 w-full bg-blue-600 text-white font-medium py-2 rounded-md hover:bg-blue-700 transition"
-        >
-          {agregado ? "Agregado ✓" : "Agregar a cotización"}
-        </button>
-
-        {abierto && (
-          <div className="mt-4 border-t border-slate-200 pt-3">
-            <img
-              src={producto.ficha}
-              alt={`Ficha técnica de ${producto.nombre}`}
-              className="w-full rounded-md border border-slate-200"
-            />
-          </div>
-        )}
-      </div>
+    <div className="flex justify-between gap-2 py-1 border-b border-gray-100 last:border-0">
+      <dt className="text-gray-500">{etiqueta}</dt>
+      <dd className="font-medium text-right">{valor}</dd>
     </div>
-  );
+  )
 }
 
-export default ProductoCard;
+export default function ProductoCard({ producto }) {
+  const { agregar } = useCotizacion()
+  const [verFicha, setVerFicha] = useState(false)
+  const [talla, setTalla] = useState(producto.tallas[0] ?? '')
+  const [color, setColor] = useState(producto.colores[0] ?? '')
+  const f = producto.ficha
+
+  return (
+    <div className="bg-white rounded-lg shadow p-4 flex flex-col gap-3">
+      {producto.imagen ? (
+        <img src={producto.imagen} alt={producto.nombre} className="w-full h-40 object-contain" />
+      ) : (
+        <div className="w-full h-40 bg-gray-100 flex items-center justify-center text-gray-400 text-sm">
+          Sin imagen
+        </div>
+      )}
+
+      <div>
+        <h3 className="font-semibold">{producto.nombre}</h3>
+        <p className="text-xs text-gray-500">
+          {producto.codigo} · {producto.categoria}
+        </p>
+      </div>
+
+      {producto.tallas.length > 0 && (
+        <select value={talla} onChange={(e) => setTalla(e.target.value)} className="border rounded px-2 py-1 text-sm">
+          {producto.tallas.map((t) => (
+            <option key={t} value={t}>Talla {t}</option>
+          ))}
+        </select>
+      )}
+      {producto.colores.length > 0 && (
+        <select value={color} onChange={(e) => setColor(e.target.value)} className="border rounded px-2 py-1 text-sm">
+          {producto.colores.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setVerFicha((v) => !v)}
+        className="text-sm text-blue-700 underline text-left"
+      >
+        {verFicha ? 'Ocultar detalles' : 'Ver detalles'}
+      </button>
+
+      {verFicha && (
+        <dl className="text-sm bg-gray-50 rounded p-3">
+          <Fila etiqueta="Descripción" valor={f.descripcion} />
+          <Fila etiqueta="Normativa" valor={f.normativa} />
+          <Fila etiqueta="Clase dieléctrica" valor={f.claseDielectrica} />
+          <Fila etiqueta="Tensión máxima de uso" valor={f.tensionMaxUso != null ? `${f.tensionMaxUso} V` : null} />
+          <Fila etiqueta="Tensión de ensayo" valor={f.tensionEnsayo != null ? `${f.tensionEnsayo} V` : null} />
+          {!f.descripcion && !f.normativa && !f.claseDielectrica && f.tensionMaxUso == null && f.tensionEnsayo == null && (
+            <p className="text-gray-500">Sin datos de ficha técnica.</p>
+          )}
+        </dl>
+      )}
+
+      <button
+        type="button"
+        onClick={() => agregar(producto, { talla, color })}
+        className="mt-auto bg-blue-700 text-white rounded py-2 text-sm hover:bg-blue-800"
+      >
+        Agregar a cotización
+      </button>
+    </div>
+  )
+}

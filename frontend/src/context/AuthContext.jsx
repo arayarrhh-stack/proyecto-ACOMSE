@@ -1,13 +1,7 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { iniciarSesion, cerrarSesion, obtenerSesion } from "../services/auth";
 
 const AuthContext = createContext();
-
-// Usuarios de prueba: se reemplazan por el backend más adelante
-const usuariosDePrueba = [
-  { email: "cliente@acomse.cl", password: "Cliente123", nombre: "Juan Pérez", rol: "cliente", verificado: true },
-  { email: "nuevo@acomse.cl", password: "Nuevo1234", nombre: "Cliente nuevo", rol: "cliente", verificado: false },
-  { email: "admin@acomse.cl", password: "Admin123", nombre: "Administradora", rol: "admin", verificado: true },
-];
 
 function leerUsuarioGuardado() {
   try {
@@ -18,36 +12,50 @@ function leerUsuarioGuardado() {
   }
 }
 
+function guardarUsuario(usuario) {
+  try {
+    if (usuario) localStorage.setItem("usuario", JSON.stringify(usuario));
+    else localStorage.removeItem("usuario");
+  } catch {
+    // si el navegador no permite guardar, la sesión dura hasta recargar
+  }
+}
+
 export function AuthProvider({ children }) {
   const [usuario, setUsuario] = useState(leerUsuarioGuardado);
 
-  function login(email, password) {
-    const encontrado = usuariosDePrueba.find(
-      (u) => u.email === email && u.password === password
-    );
-    if (!encontrado) return null;
-
-    const sesion = {
-      email: encontrado.email,
-      nombre: encontrado.nombre,
-      rol: encontrado.rol,
-      verificado: encontrado.verificado,
+  // Al abrir la página, confirma con el backend si la sesión sigue activa
+  useEffect(() => {
+    let activo = true;
+    obtenerSesion()
+      .then((u) => {
+        if (!activo) return;
+        setUsuario(u);
+        guardarUsuario(u);
+      })
+      .catch(() => {
+        // backend apagado: se mantiene la copia guardada
+      });
+    return () => {
+      activo = false;
     };
+  }, []);
+
+  // Lanza un error con mensaje amigable si las credenciales son incorrectas
+  async function login(email, password) {
+    const sesion = await iniciarSesion(email, password);
     setUsuario(sesion);
-    try {
-      localStorage.setItem("usuario", JSON.stringify(sesion));
-    } catch {
-      // si el navegador no permite guardar, la sesión dura hasta recargar
-    }
+    guardarUsuario(sesion);
     return sesion;
   }
 
-  function logout() {
+  async function logout() {
     setUsuario(null);
+    guardarUsuario(null);
     try {
-      localStorage.removeItem("usuario");
+      await cerrarSesion();
     } catch {
-      // nada que hacer
+      // la sesión local ya se cerró
     }
   }
 

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { coloresEstado, estadoDesdeBackend } from "../utils/estados";
-import { listarSolicitudes } from "../services/solicitudes";
+import { listarSolicitudes, listarOfertas } from "../services/solicitudes";
+import OfertaCliente from "../components/OfertaCliente";
 
 function adaptarSolicitud(s) {
   return {
@@ -28,17 +29,32 @@ function descargar(cot) {
   // Cuando exista el backend, aquí se descargará el PDF emitido por el servidor
   console.log("Descargar cotización:", cot.folio);
 }
+
 function MisCotizaciones() {
   const [cotizaciones, setCotizaciones] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    listarSolicitudes()
-      .then((datos) => setCotizaciones(datos.map(adaptarSolicitud)))
+  function cargar() {
+    return Promise.all([listarSolicitudes(), listarOfertas()])
+      .then(([solicitudes, ofertas]) => {
+        // el backend entrega primero la oferta más reciente de cada solicitud
+        const porFolio = {};
+        for (const o of ofertas) {
+          if (!porFolio[o.solicitud_folio]) porFolio[o.solicitud_folio] = o;
+        }
+        setCotizaciones(
+          solicitudes.map((s) => ({ ...adaptarSolicitud(s), oferta: porFolio[s.folio] ?? null }))
+        );
+      })
       .catch((e) => setError(e.message))
       .finally(() => setCargando(false));
+  }
+
+  useEffect(() => {
+    cargar();
   }, []);
+
   return (
     <div className="p-8 max-w-3xl">
       <h1 className="text-3xl font-bold text-slate-800 mb-6">Mis cotizaciones</h1>
@@ -77,10 +93,7 @@ function MisCotizaciones() {
 
               <ul className="text-sm text-slate-600 space-y-2 border-t border-slate-200 pt-3">
                 {cot.productos.map((p) => (
-                  <li
-                    key={p.id}
-                    className="flex justify-between gap-3"
-                  >
+                  <li key={p.id} className="flex justify-between gap-3">
                     <span>
                       {p.nombre}
                       {describirVariante(p) && (
@@ -99,6 +112,10 @@ function MisCotizaciones() {
                   <span className="font-medium text-slate-600">Observaciones:</span>{" "}
                   {cot.observaciones}
                 </p>
+              )}
+
+              {cot.oferta && (
+                <OfertaCliente oferta={cot.oferta} estado={cot.estado} onRespondida={cargar} />
               )}
 
               {cot.documento && (

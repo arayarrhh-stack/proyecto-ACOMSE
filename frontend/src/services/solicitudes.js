@@ -19,3 +19,29 @@ export async function enviarSolicitud(items, observaciones = "") {
 export async function listarSolicitudes() {
   return pedir("/api/cotizaciones/solicitudes/");
 }
+
+export async function registrarCotizacionProveedor(datos) {
+  return pedir("/api/cotizaciones/proveedor/registrar/", {
+    metodo: "POST",
+    cuerpo: datos,
+  });
+}
+
+export async function listarCotizacionesProveedor(solicitudId) {
+  return pedir(`/api/cotizaciones/proveedor/registrar/?solicitud_id=${solicitudId}`);
+}
+
+export async function emitirOferta(datos) {
+  return pedir("/api/cotizaciones/ofertas/", { metodo: "POST", cuerpo: datos });
+}
+
+export async function listarOfertas() {
+  return pedir("/api/cotizaciones/ofertas/");
+}
+
+export async function responderOferta(ofertaId, datos) {
+  return pedir(`/api/cotizaciones/ofertas/${ofertaId}/responder/`, {
+    metodo: "POST",
+    cuerpo: datos,
+  });
+}

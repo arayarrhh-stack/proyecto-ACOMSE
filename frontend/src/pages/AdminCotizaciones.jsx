@@ -1,69 +1,60 @@
-import { useState } from "react";
-import { ESTADOS, coloresEstado } from "../utils/estados";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ESTADOS, coloresEstado, estadoDesdeBackend } from "../utils/estados";
+import { listarSolicitudes } from "../services/solicitudes";
+import FormularioProveedor from "../components/FormularioProveedor";
+import FormularioOferta from "../components/FormularioOferta";
 
-const solicitudesDePrueba = [
-  {
-    folio: "COT-2026-00105",
-    cliente: "María González",
-    empresa: "",
-    fecha: "10-10-2026",
-    canal: "Portal",
-    estado: "Recibida",
-    observaciones: "",
-    productos: [{ nombre: "Pértiga de maniobra", talla: "", color: "", cantidad: 2 }],
-  },
-  {
-    folio: "COT-2026-00104",
-    cliente: "Carlos Soto",
-    empresa: "Minera Los Pinos",
-    fecha: "08-10-2026",
-    canal: "Teléfono",
-    estado: "En cotización con proveedor",
-    observaciones: "Requiere certificación de los guantes.",
-    productos: [
-      { nombre: "Guantes dieléctricos clase 2", talla: "10", color: "Negro", cantidad: 20 },
-    ],
-  },
-  {
-    folio: "COT-2026-00101",
-    cliente: "Juan Pérez",
-    empresa: "Eléctrica del Norte SpA",
-    fecha: "02-10-2026",
-    canal: "Portal",
-    estado: "Cotización enviada",
-    observaciones: "Entrega en Antofagasta antes de fin de mes.",
-    productos: [
-      { nombre: "Guantes dieléctricos clase 0", talla: "9", color: "Rojo", cantidad: 10 },
-      { nombre: "Casco con aislación", talla: "", color: "Blanco", cantidad: 5 },
-    ],
-  },
-];
-
-// Por ahora solo se puede avanzar desde "Recibida". Los demás cambios
-// llegarán al registrar la cotización del proveedor y la aceptación del cliente.
-const SIGUIENTE_ESTADO = {
-  Recibida: "En cotización con proveedor",
+const CANALES = {
+  portal: "Portal",
+  whatsapp: "WhatsApp",
+  correo: "Correo",
+  telefono: "Teléfono",
+  presencial: "Presencial",
 };
+
+function adaptarSolicitud(s) {
+  return {
+    id: s.id,
+    folio: s.folio,
+    cliente: s.cliente_nombre || s.cliente_correo,
+    correo: s.cliente_correo,
+    empresa: s.empresa_nombre,
+    fecha: new Date(s.creado_en).toLocaleDateString("es-CL"),
+    canal: CANALES[s.canal_origen] ?? s.canal_origen,
+    estado: estadoDesdeBackend[s.estado] ?? s.estado,
+    observaciones: s.observaciones,
+    productos: s.lineas.map((l) => ({
+      id: l.id,
+      nombre: l.producto_nombre,
+      talla: l.talla,
+      color: l.color,
+      cantidad: l.cantidad,
+    })),
+  };
+}
 
 function describirVariante(p) {
   return [p.talla && `Talla ${p.talla}`, p.color].filter(Boolean).join(" · ");
 }
 
 function AdminCotizaciones() {
-  const [solicitudes, setSolicitudes] = useState(solicitudesDePrueba);
+  const [solicitudes, setSolicitudes] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
   const [filtro, setFiltro] = useState("Todas");
+  const [abierta, setAbierta] = useState(null);
 
-  function avanzarEstado(folio) {
-    // Cuando exista el backend, aquí se enviará el cambio al servidor
-    setSolicitudes((actuales) =>
-      actuales.map((s) =>
-        s.folio === folio && SIGUIENTE_ESTADO[s.estado]
-          ? { ...s, estado: SIGUIENTE_ESTADO[s.estado] }
-          : s
-      )
-    );
+  function cargar() {
+    return listarSolicitudes()
+      .then((datos) => setSolicitudes(datos.map(adaptarSolicitud)))
+      .catch((e) => setError(e.message))
+      .finally(() => setCargando(false));
   }
+
+  useEffect(() => {
+    cargar();
+  }, []);
 
   const solicitudesFiltradas = solicitudes.filter(
     (s) => filtro === "Todas" || s.estado === filtro
@@ -71,15 +62,15 @@ function AdminCotizaciones() {
 
   return (
     <div className="p-8 max-w-4xl">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-            <h1 className="text-3xl font-bold text-slate-800">Solicitudes de cotización</h1>
-            <Link
-                to="/admin/solicitudes/nueva"
-                className="bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-blue-700 transition"
-            >
-                Registrar solicitud
-            </Link>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="text-3xl font-bold text-slate-800">Solicitudes de cotización</h1>
+        <Link
+          to="/admin/solicitudes/nueva"
+          className="bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-blue-700 transition"
+        >
+          Registrar solicitud
+        </Link>
+      </div>
 
       <div className="flex flex-wrap gap-2 mb-6">
         {["Todas", ...ESTADOS].map((opcion) => (
@@ -97,16 +88,15 @@ function AdminCotizaciones() {
         ))}
       </div>
 
-      {solicitudesFiltradas.length === 0 && (
+      {cargando && <p className="text-slate-500">Cargando solicitudes…</p>}
+      {error && <p className="text-red-700">{error}</p>}
+      {!cargando && !error && solicitudesFiltradas.length === 0 && (
         <p className="text-slate-500">No hay solicitudes en esta categoría.</p>
       )}
 
       <div className="space-y-4">
         {solicitudesFiltradas.map((sol) => (
-          <div
-            key={sol.folio}
-            className="bg-white border border-slate-200 rounded-lg shadow p-4"
-          >
+          <div key={sol.id} className="bg-white border border-slate-200 rounded-lg shadow p-4">
             <div className="flex items-start justify-between gap-3 mb-3">
               <div>
                 <p className="font-semibold text-slate-800">
@@ -116,6 +106,7 @@ function AdminCotizaciones() {
                   {sol.empresa ? `${sol.empresa} · ` : ""}
                   {sol.fecha} · Canal: {sol.canal}
                 </p>
+                {sol.correo && <p className="text-xs text-slate-400">{sol.correo}</p>}
               </div>
               <span
                 className={`text-xs font-semibold px-3 py-1 rounded-full whitespace-nowrap ${
@@ -128,16 +119,11 @@ function AdminCotizaciones() {
 
             <ul className="text-sm text-slate-600 space-y-2 border-t border-slate-200 pt-3">
               {sol.productos.map((p) => (
-                <li
-                  key={`${p.nombre}-${p.talla}-${p.color}`}
-                  className="flex justify-between gap-3"
-                >
+                <li key={p.id} className="flex justify-between gap-3">
                   <span>
                     {p.nombre}
                     {describirVariante(p) && (
-                      <span className="block text-xs text-slate-400">
-                        {describirVariante(p)}
-                      </span>
+                      <span className="block text-xs text-slate-400">{describirVariante(p)}</span>
                     )}
                   </span>
                   <span className="font-medium">x{p.cantidad}</span>
@@ -151,15 +137,50 @@ function AdminCotizaciones() {
                 {sol.observaciones}
               </p>
             )}
-
-            {SIGUIENTE_ESTADO[sol.estado] && (
-              <div className="mt-4 flex justify-end">
-                <button
-                  onClick={() => avanzarEstado(sol.folio)}
-                  className="bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-blue-700 transition"
-                >
-                  Iniciar cotización con proveedor
-                </button>
+            {sol.estado === "Recibida" && (
+              <div className="mt-4 border-t border-slate-200 pt-4">
+                {abierta === sol.id ? (
+                  <FormularioProveedor
+                    solicitud={sol}
+                    onCancelar={() => setAbierta(null)}
+                    onRegistrado={() => {
+                      setAbierta(null);
+                      cargar();
+                    }}
+                  />
+                ) : (
+                  <div className="flex justify-end">
+                    <button
+                      onClick={() => setAbierta(sol.id)}
+                      className="bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-blue-700 transition"
+                    >
+                      Registrar cotización del proveedor
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            {sol.estado === "En cotización con proveedor" && (
+              <div className="mt-4 border-t border-slate-200 pt-4">
+                {abierta === sol.id ? (
+                  <FormularioOferta
+                    solicitud={sol}
+                    onCancelar={() => setAbierta(null)}
+                    onEmitida={() => {
+                      setAbierta(null);
+                      cargar();
+                    }}
+                  />
+                ) : (
+                  <div className="flex justify-end">
+                    <button
+                      onClick={() => setAbierta(sol.id)}
+                      className="bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-blue-700 transition"
+                    >
+                      Emitir oferta al cliente
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>

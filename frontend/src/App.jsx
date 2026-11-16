@@ -12,6 +12,7 @@ import NuevoProducto from "./pages/NuevoProducto";
 import AdminCotizaciones from "./pages/AdminCotizaciones";
 import VerificarCorreo from "./pages/VerificarCorreo";
 import NuevaSolicitud from "./pages/NuevaSolicitud";
+import AsistenteChat from "./components/AsistenteChat";
 
 function App() {
   return (
@@ -59,6 +60,7 @@ function App() {
               }
             />
           </Routes>
+          <AsistenteChat />
         </CotizacionProvider>
       </AuthProvider>
     </BrowserRouter>

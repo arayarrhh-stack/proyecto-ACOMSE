@@ -45,3 +45,7 @@ export async function responderOferta(ofertaId, datos) {
     cuerpo: datos,
   });
 }
+
+export async function listarPedidos() {
+  return pedir("/api/cotizaciones/pedidos/");
+}

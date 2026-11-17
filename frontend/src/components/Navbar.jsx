@@ -27,16 +27,21 @@ function Navbar() {
           <Link to="/cotizacion" className={enlace}>
             Cotización ({totalProductos})
           </Link>
+          
         )}
 
         {usuario?.rol === "cliente" && (
-          <Link to="/mis-cotizaciones" className={enlace}>Mis cotizaciones</Link>
+          <>
+            <Link to="/mis-cotizaciones" className={enlace}>Mis cotizaciones</Link>
+            <Link to="/mis-pedidos" className={enlace}>Mis pedidos</Link>
+          </>
         )}
 
         {usuario?.rol === "admin" && (
           <>
             <Link to="/admin/productos/nuevo" className={enlace}>Agregar producto</Link>
             <Link to="/admin/cotizaciones" className={enlace}>Solicitudes</Link>
+            <Link to="/admin/pedidos" className={enlace}>Pedidos</Link>
           </>
         )}
 

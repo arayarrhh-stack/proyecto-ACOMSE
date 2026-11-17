@@ -13,6 +13,8 @@ import AdminCotizaciones from "./pages/AdminCotizaciones";
 import VerificarCorreo from "./pages/VerificarCorreo";
 import NuevaSolicitud from "./pages/NuevaSolicitud";
 import AsistenteChat from "./components/AsistenteChat";
+import Pedidos from "./pages/Pedidos";
+
 
 function App() {
   return (
@@ -56,6 +58,23 @@ function App() {
               element={
                 <RutaProtegida rol="admin">
                   <NuevaSolicitud />
+                </RutaProtegida>
+              }
+            />
+
+            <Route
+              path="/mis-pedidos"
+              element={
+                <RutaProtegida rol="cliente">
+                  <Pedidos />
+                </RutaProtegida>
+              }
+            />
+            <Route
+              path="/admin/pedidos"
+              element={
+                <RutaProtegida rol="admin">
+                  <Pedidos admin />
                 </RutaProtegida>
               }
             />

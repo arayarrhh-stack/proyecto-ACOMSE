@@ -1,10 +1,50 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatearRut, validarRut } from "../utils/rut";
+import { registrarCuenta } from "../services/auth";
 
 const campo =
   "w-full border border-slate-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500";
 const etiqueta = "block text-sm font-medium text-slate-600 mb-1";
+
+// Nombre del campo en el servidor → nombre del campo en este formulario
+const CAMPOS_SERVIDOR = {
+  rut_empresa: "rut",
+  razon_social: "razonSocial",
+  nombre_contacto: "nombre",
+  cargo: "cargo",
+  correo: "email",
+  telefono: "telefono",
+  password: "password",
+  acepta_politica: "politica",
+};
+
+function MensajeError({ texto }) {
+  return texto ? <p className="text-sm text-red-600 mt-1">{texto}</p> : null;
+}
+
+function interpretarErrorServidor(err) {
+  const campos = {};
+  let general = "";
+  const datos = err.detalle;
+
+  if (datos && typeof datos === "object") {
+    for (const [clave, valor] of Object.entries(datos)) {
+      const texto = Array.isArray(valor) ? valor.join(" ") : String(valor);
+      if (CAMPOS_SERVIDOR[clave]) {
+        campos[CAMPOS_SERVIDOR[clave]] = texto;
+      } else if (clave === "detalle") {
+        if (/RUT/.test(texto)) campos.rut = texto;
+        else if (/correo/i.test(texto)) campos.email = texto;
+        else general = texto;
+      } else {
+        general = texto;
+      }
+    }
+  }
+  if (Object.keys(campos).length === 0 && !general) general = err.message;
+  return { campos, general };
+}
 
 function Registro() {
   const [tipo, setTipo] = useState("persona");
@@ -18,11 +58,13 @@ function Registro() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [aceptaPolitica, setAceptaPolitica] = useState(false);
   const [errores, setErrores] = useState({});
+  const [errorGeneral, setErrorGeneral] = useState("");
+  const [enviando, setEnviando] = useState(false);
   const navigate = useNavigate();
 
   const esEmpresa = tipo === "empresa";
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     const nuevos = {};
 
@@ -44,23 +86,30 @@ function Registro() {
     }
 
     setErrores(nuevos);
+    setErrorGeneral("");
     if (Object.keys(nuevos).length > 0) return;
 
-    // Cuando exista el backend, aquí se enviará el registro
-    console.log("Intento de registro:", {
-      tipo,
-      razonSocial: esEmpresa ? razonSocial : null,
-      cargo: esEmpresa ? cargo : null,
-      rut,
-      nombre,
-      email,
-      telefono,
-      password,
-      aceptaPolitica,
-      fechaAceptacion: new Date().toISOString(),
-    });
-
-    navigate("/verificar-correo", { state: { email } });
+    setEnviando(true);
+    try {
+      await registrarCuenta({
+        tipo_cliente: tipo,
+        razon_social: esEmpresa ? razonSocial.trim() : "",
+        rut_empresa: rut,
+        nombre_contacto: nombre.trim(),
+        cargo: esEmpresa ? cargo.trim() : "",
+        correo: email.trim(),
+        telefono: telefono.trim(),
+        password,
+        acepta_politica: aceptaPolitica,
+      });
+      navigate("/verificar-correo", { state: { email: email.trim() } });
+    } catch (err) {
+      const { campos, general } = interpretarErrorServidor(err);
+      setErrores(campos);
+      setErrorGeneral(general);
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -104,6 +153,7 @@ function Registro() {
               placeholder="Eléctrica del Norte SpA"
               required
             />
+            <MensajeError texto={errores.razonSocial} />
           </div>
         )}
 
@@ -116,11 +166,11 @@ function Registro() {
             value={rut}
             onChange={(e) => setRut(formatearRut(e.target.value))}
             className={campo}
-            placeholder={esEmpresa ? "76.123.456-7" : "12.345.678-5"}
+            placeholder={esEmpresa ? "76.123.456-0" : "12.345.678-5"}
             maxLength={12}
             required
           />
-          {errores.rut && <p className="text-sm text-red-600 mt-1">{errores.rut}</p>}
+          <MensajeError texto={errores.rut} />
         </div>
 
         <div className={esEmpresa ? "grid grid-cols-1 sm:grid-cols-2 gap-4" : ""}>
@@ -136,6 +186,7 @@ function Registro() {
               placeholder="Juan Pérez"
               required
             />
+            <MensajeError texto={errores.nombre} />
           </div>
           {esEmpresa && (
             <div>
@@ -148,6 +199,7 @@ function Registro() {
                 placeholder="Jefe de compras"
                 required
               />
+              <MensajeError texto={errores.cargo} />
             </div>
           )}
         </div>
@@ -163,6 +215,7 @@ function Registro() {
               placeholder="correo@ejemplo.com"
               required
             />
+            <MensajeError texto={errores.email} />
           </div>
           <div>
             <label className={etiqueta}>Teléfono</label>
@@ -174,6 +227,7 @@ function Registro() {
               placeholder="+56 9 1234 5678"
               required
             />
+            <MensajeError texto={errores.telefono} />
           </div>
         </div>
 
@@ -190,9 +244,7 @@ function Registro() {
           <p className="text-xs text-slate-400 mt-1">
             Mínimo 8 caracteres, con al menos una mayúscula y un número.
           </p>
-          {errores.password && (
-            <p className="text-sm text-red-600 mt-1">{errores.password}</p>
-          )}
+          <MensajeError texto={errores.password} />
         </div>
 
         <div>
@@ -205,9 +257,7 @@ function Registro() {
             placeholder="••••••••"
             required
           />
-          {errores.confirmPassword && (
-            <p className="text-sm text-red-600 mt-1">{errores.confirmPassword}</p>
-          )}
+          <MensajeError texto={errores.confirmPassword} />
         </div>
 
         <div>
@@ -220,16 +270,21 @@ function Registro() {
             />
             <span>Acepto la política de privacidad de ACOMSE.</span>
           </label>
-          {errores.politica && (
-            <p className="text-sm text-red-600 mt-1">{errores.politica}</p>
-          )}
+          <MensajeError texto={errores.politica} />
         </div>
+
+        {errorGeneral && (
+          <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md p-3">
+            {errorGeneral}
+          </p>
+        )}
 
         <button
           type="submit"
-          className="w-full bg-blue-600 text-white font-semibold py-2 rounded-md hover:bg-blue-700 transition"
+          disabled={enviando}
+          className="w-full bg-blue-600 text-white font-semibold py-2 rounded-md hover:bg-blue-700 transition disabled:opacity-60"
         >
-          Registrarse
+          {enviando ? "Registrando…" : "Registrarse"}
         </button>
 
         <p className="text-sm text-slate-500 text-center">

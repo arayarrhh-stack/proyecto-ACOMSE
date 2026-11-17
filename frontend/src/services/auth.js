@@ -35,3 +35,17 @@ export async function obtenerSesion() {
     throw e;
   }
 }
+
+
+export async function registrarCuenta(datos) {
+  await pedir("/api/usuarios/csrf/");
+  return pedir("/api/usuarios/registro/", { metodo: "POST", cuerpo: datos });
+}
+
+export async function verificarCorreo(token) {
+  return pedir("/api/usuarios/verificar-correo/", { metodo: "POST", cuerpo: { token } });
+}
+
+export async function reenviarVerificacion(correo) {
+  return pedir("/api/usuarios/reenviar-verificacion/", { metodo: "POST", cuerpo: { correo } });
+}

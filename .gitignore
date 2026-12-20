@@ -1,0 +1,14 @@
+﻿# Entornos virtuales y Python
+venv/
+.venv/
+**/venv/
+**/.venv/
+backend/.env
+backend/db.sqlite3
+backend/db.sqlite3.bak
+**/__pycache__/
+*.pyc
+
+# Frontend
+frontend/node_modules/
+frontend/dist/

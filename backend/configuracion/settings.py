@@ -1,9 +1,18 @@
-"""Configuración principal del backend de ACOMSE (Seguridad RNF-01 a RNF-08)."""
+﻿"""Configuración principal del backend de ACOMSE (Seguridad RNF-01 a RNF-08)."""
 import os
 from pathlib import Path
 from django.core.management.utils import get_random_secret_key
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Cargar variables desde backend/.env si existe
+_env_file = BASE_DIR / ".env"
+if _env_file.exists():
+    for _linea in _env_file.read_text(encoding="utf-8").splitlines():
+        _linea = _linea.strip()
+        if _linea and not _linea.startswith("#") and "=" in _linea:
+            _k, _v = _linea.split("=", 1)
+            os.environ.setdefault(_k.strip(), _v.strip().strip('"').strip("'"))
 
 # RNF-02: En producción reside en variables de entorno; en local usa un respaldo fijo predecible.
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or "django-insecure-acomse-dev-key-segura-2026-valida"
@@ -12,9 +21,13 @@ ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver"]
 
 INSTALLED_APPS = [
     "django.contrib.auth",
+    "django.contrib.admin",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "rest_framework",
+    "corsheaders",  # Soporte para peticiones cruzadas desde el frontend
     # Aplicaciones locales de ACOMSE (M1 a M8)
     "catalogo",
     "usuarios",
@@ -28,11 +41,14 @@ AUTH_USER_MODEL = "usuarios.Usuario"
 
 # Django gestiona sesiones, autenticación y protección CSRF (RNF-03, Tabla 43).
 MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",  # Debe ir lo más arriba posible para interceptar solicitudes CORS
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "usuarios.middleware.AuditoriaAdminMiddleware",
 ]
 
 ROOT_URLCONF = "configuracion.urls"
@@ -55,7 +71,22 @@ PASSWORD_HASHERS = [
 # Tabla 43: Protección de cookies de sesión y CSRF.
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_ENGINE = "django.contrib.sessions.backends.cache"
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_HTTPONLY = False  # Permite que el frontend lea la cookie CSRF para enviarla en las cabeceras
+
+# Configuración de CORS y dominios de confianza para el desarrollo local (Vite en puerto 5173)
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+CORS_ALLOW_CREDENTIALS = True
+
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
 
 LANGUAGE_CODE = "es-cl"
 TIME_ZONE = "America/Santiago"
@@ -73,3 +104,24 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 24,  # HU-15: tamaño de página definido en sus criterios de aceptación.
 }
+
+# Fotos de productos (RF 010). Carpeta distinta de "media" a propósito: así los PDF de
+# cotizaciones y órdenes de compra (que llevan costos) nunca quedan accesibles por URL.
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media_publica"
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+STATIC_URL = "/static/"

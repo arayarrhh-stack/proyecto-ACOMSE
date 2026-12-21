@@ -1,5 +1,7 @@
+import { confirmarAcomse } from "../../components/compartidos/confirmarAcomse";
 ﻿import { useEffect, useState, useRef } from "react";
 import { listarCategorias } from "../../services/catalogo";
+import { pedir } from "../../services/api";
 
 const CLAVE_CATEGORIAS = "acomse_categorias_portada";
 
@@ -151,31 +153,141 @@ export default function AdminCategorias() {
         alert("Esa categoría ya existe en la lista.");
         return;
       }
-      const nueva = {
-        id: String(Date.now()),
-        nombre: nombreLimpio,
-        imagen: nuevaImagen,
-      };
-      guardarLista([...categorias, nueva]);
+      try {
+        const creada = await pedir("/api/catalogo/admin/categorias/", {
+          metodo: "POST",
+          cuerpo: { nombre: nombreLimpio },
+        });
+        const nueva = {
+          id: String(creada.id),
+          nombre: creada.nombre || nombreLimpio,
+          imagen: nuevaImagen,
+        };
+        guardarLista([...categorias, nueva]);
+      } catch (err) {
+        alert(err?.message || "No se pudo guardar la categor\u00eda en el servidor.");
+        return;
+      }
     }
 
     limpiarFormulario();
   }
 
-  function eliminarCategoria(id, nombreCat) {
-    if (!window.confirm(`¿Eliminar la categoría "${nombreCat}"?`)) return;
+  async function eliminarCategoria(id, nombreCat) {
+    if (!(await confirmarAcomse(`?Eliminar la categoría "${nombreCat}"?`))) return;
+
+    let idReal = id;
+    try {
+      const remotas = await listarCategorias();
+      if (Array.isArray(remotas)) {
+        const encontrada =
+          remotas.find((c) => String(c.id) === String(id)) ||
+          remotas.find((c) => normalizarClave(c.nombre) === normalizarClave(nombreCat));
+        if (encontrada) idReal = encontrada.id;
+      }
+    } catch {
+      // Si falla la consulta previa, intenta con el id actual
+    }
+
+    try {
+      await pedir(`/api/catalogo/admin/categorias/${idReal}/`, { metodo: "DELETE" });
+    } catch (err) {
+      if (err?.estado !== 404) {
+        await confirmarAcomse(
+          err?.message || "No se puede eliminar una categoría que tiene productos asociados.",
+          {
+            titulo: "No se puede eliminar",
+            textoConfirmar: "Entendido",
+            textoCancelar: "Cerrar",
+            peligroso: false,
+          }
+        );
+        return;
+      }
+    }
     guardarLista(categorias.filter((c) => String(c.id) !== String(id)));
     if (String(editandoId) === String(id)) limpiarFormulario();
   }
 
-  function restaurarDefecto() {
-    if (!window.confirm("¿Restaurar las 6 categorías originales de ACOMSE?")) return;
-    guardarLista(CATEGORIAS_DEFECTO);
+  async function restaurarDefecto() {
+    if (
+      !(await confirmarAcomse(
+        "¿Restaurar las categorías originales de ACOMSE? Se recuperarán las categorías base que falten y se mantendrán tus categorías nuevas.",
+        {
+          titulo: "Restaurar categorías",
+          textoConfirmar: "Restaurar",
+          textoCancelar: "Cancelar",
+          peligroso: false,
+        }
+      ))
+    ) {
+      return;
+    }
+
+    let remotas = [];
+    try {
+      const res = await listarCategorias();
+      if (Array.isArray(res)) remotas = res;
+    } catch {
+      // Si falla la consulta, continua con la lista local
+    }
+
+    const clavesRemotas = new Map(
+      remotas.map((c) => [normalizarClave(c.nombre), c])
+    );
+
+    // 1. Recuperar las originales (y crearlas en Django si alguna fue borrada de la BD)
+    const originalesRestauradas = [];
+    for (const def of CATEGORIAS_DEFECTO) {
+      const clave = normalizarClave(def.nombre);
+      let remota = clavesRemotas.get(clave);
+      if (!remota) {
+        try {
+          remota = await pedir("/api/catalogo/admin/categorias/", {
+            metodo: "POST",
+            cuerpo: { nombre: def.nombre },
+          });
+        } catch {
+          // Si ya existe o falla, se usa el objeto base
+        }
+      }
+      originalesRestauradas.push({
+        ...def,
+        id: remota?.id ?? def.id,
+      });
+    }
+
+    // 2. Mantener todas las categorias nuevas (locales y del servidor)
+    const clavesDefecto = new Set(
+      CATEGORIAS_DEFECTO.map((c) => normalizarClave(c.nombre))
+    );
+    const nuevasMap = new Map();
+
+    for (const c of categorias) {
+      const clave = normalizarClave(c.nombre);
+      if (!clavesDefecto.has(clave)) {
+        const remota = clavesRemotas.get(clave);
+        nuevasMap.set(clave, { ...c, id: remota?.id ?? c.id });
+      }
+    }
+
+    for (const r of remotas) {
+      const clave = normalizarClave(r.nombre);
+      if (!clavesDefecto.has(clave) && !nuevasMap.has(clave)) {
+        nuevasMap.set(clave, {
+          id: r.id,
+          nombre: r.nombre,
+          imagen: r.imagen || "",
+        });
+      }
+    }
+
+    guardarLista([...originalesRestauradas, ...Array.from(nuevasMap.values())]);
     limpiarFormulario();
   }
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0b192c]">

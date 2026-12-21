@@ -1,3 +1,4 @@
+import { confirmarAcomse } from "../../components/compartidos/confirmarAcomse";
 ﻿import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -15,13 +16,6 @@ const ESTADOS = {
   vencida: { texto: "Vencida", clase: "bg-red-100 text-red-800" },
 };
 
-const FILTROS = [
-  { clave: "todos", texto: "Todos" },
-  { clave: "borrador", texto: "Borrador" },
-  { clave: "validada", texto: "Validada" },
-  { clave: "vencida", texto: "Vencida" },
-];
-
 function normalizar(texto) {
   return String(texto ?? "")
     .toLowerCase()
@@ -33,9 +27,10 @@ export default function AdminProductos() {
   const [productos, setProductos] = useState([]);
   const [categorias, setCategorias] = useState({});
   const [busqueda, setBusqueda] = useState("");
-  const [estadoFiltro, setEstadoFiltro] = useState("todos");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
+  const [pagina, setPagina] = useState(1);
+  const POR_PAGINA = 8;
 
   function recargar() {
     setCargando(true);
@@ -55,7 +50,7 @@ export default function AdminProductos() {
   }, []);
 
   async function manejarEliminar(id, nombre) {
-    if (!window.confirm(`¿Eliminar "${nombre}" del catálogo?`)) return;
+    if (!(await confirmarAcomse(`¿Eliminar "${nombre}" del catálogo?`))) return;
     try {
       await eliminarProducto(id);
       setProductos((prev) => prev.filter((p) => String(p.id) !== String(id)));
@@ -94,7 +89,6 @@ export default function AdminProductos() {
 
   const q = normalizar(busqueda.trim());
   const filtrados = productos.filter((p) => {
-    if (estadoFiltro !== "todos" && p.estadoValidacion !== estadoFiltro) return false;
     if (!q) return true;
     return (
       normalizar(p.nombre).includes(q) ||
@@ -105,8 +99,17 @@ export default function AdminProductos() {
 
   const sinValidar = productos.filter((p) => p.estadoValidacion !== "validada").length;
 
+  useEffect(() => {
+    setPagina(1);
+  }, [busqueda, productos.length]);
+
+  const totalPaginas = Math.max(1, Math.ceil(filtrados.length / POR_PAGINA));
+  const paginaSegura = Math.min(pagina, totalPaginas);
+  const inicioIdx = (paginaSegura - 1) * POR_PAGINA;
+  const paginados = filtrados.slice(inicioIdx, inicioIdx + POR_PAGINA);
+
   return (
-    <div className="max-w-6xl space-y-6">
+    <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0b192c]">
@@ -141,23 +144,7 @@ export default function AdminProductos() {
             {filtrados.length} {filtrados.length === 1 ? "producto" : "productos"}
           </span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {FILTROS.map((f) => (
-            <button
-              key={f.clave}
-              type="button"
-              onClick={() => setEstadoFiltro(f.clave)}
-              className={`text-xs font-bold px-3.5 py-1.5 rounded-full transition ${
-                estadoFiltro === f.clave
-                  ? "bg-[#0b192c] text-[#facc15]"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              {f.texto}
-            </button>
-          ))}
-        </div>
-      </div>
+              </div>
 
       {error && (
         <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg p-3">
@@ -179,6 +166,7 @@ export default function AdminProductos() {
             )}
           </div>
         ) : (
+          <>
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="bg-slate-50 text-xs text-slate-500 uppercase border-b border-slate-200">
@@ -192,9 +180,14 @@ export default function AdminProductos() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filtrados.map((p) => {
+                {paginados.map((p) => {
                   const estado = ESTADOS[p.estadoValidacion] ?? ESTADOS.borrador;
                   const visible = p.activo && p.estadoValidacion === "validada";
+                  const insignia = !p.activo
+                    ? { texto: "Inactivo", clase: "bg-slate-200 text-slate-700" }
+                    : visible
+                    ? { texto: "Visible", clase: "bg-green-100 text-green-800" }
+                    : estado;
                   return (
                     <tr key={p.id} className="hover:bg-slate-50">
                       <td className="px-3 sm:px-5 py-3">
@@ -229,14 +222,14 @@ export default function AdminProductos() {
                         )}
                       </td>
                       <td className="px-5 py-3 hidden md:table-cell">
-                        <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${estado.clase}`}>
-                          {estado.texto}
+                        <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${insignia.clase}`}>
+                          {insignia.texto}
                         </span>
                         <p className={`text-[11px] mt-1 ${visible ? "text-green-700" : "text-slate-400"}`}>
                           {!p.activo
-                            ? "Inactivo: oculto del catálogo y del asistente"
+                            ? "Inactivo en el catálogo"
                             : visible
-                            ? "Visible en el catálogo"
+                            ? "Activo en el catálogo"
                             : "No visible en el catálogo"}
                         </p>
                       </td>
@@ -297,13 +290,54 @@ export default function AdminProductos() {
               </tbody>
             </table>
           </div>
+
+          {filtrados.length > 0 && (
+            <div className="px-4 sm:px-5 py-3.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-50/60">
+              <p className="text-xs text-slate-600">
+                Mostrando <span className="font-bold text-[#0b192c]">{inicioIdx + 1}</span> - <span className="font-bold text-[#0b192c]">{Math.min(inicioIdx + POR_PAGINA, filtrados.length)}</span> de{" "}
+                <span className="font-bold text-[#0b192c]">{filtrados.length}</span> productos
+              </p>
+
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  disabled={paginaSegura <= 1}
+                  onClick={() => setPagina((prev) => Math.max(1, prev - 1))}
+                  className="text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition"
+                >
+                  Anterior
+                </button>
+
+                {Array.from({ length: totalPaginas }, (_, idx) => idx + 1).map((num) => (
+                  <button
+                    key={num}
+                    type="button"
+                    onClick={() => setPagina(num)}
+                    className={`text-xs font-bold min-w-[32px] px-2.5 py-1.5 rounded-lg transition ${
+                      num === paginaSegura
+                        ? "bg-[#0b192c] text-[#facc15]"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
+                  >
+                    {num}
+                  </button>
+                ))}
+
+                <button
+                  type="button"
+                  disabled={paginaSegura >= totalPaginas}
+                  onClick={() => setPagina((prev) => Math.min(totalPaginas, prev + 1))}
+                  className="text-xs font-bold px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition"
+                >
+                  Siguiente
+                </button>
+              </div>
+            </div>
+        )}
+          </>
         )}
       </div>
 
-      <p className="text-xs text-slate-500">
-        Si editas la normativa, la clase dieléctrica o las tensiones de un producto validado, su
-        ficha vuelve a Borrador y la validadora debe aprobarla de nuevo (RF-10).
-      </p>
     </div>
   );
 }

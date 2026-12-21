@@ -1,4 +1,5 @@
-﻿import { BrowserRouter, Routes, Route, useLocation , Navigate } from "react-router-dom"; 
+import { useEffect } from "react";
+import { BrowserRouter, Routes, Route, useLocation , Navigate } from "react-router-dom"; 
 import { AuthProvider } from "./context/AuthContext";
 import { CotizacionProvider } from "./context/CotizacionContext";
 
@@ -8,6 +9,8 @@ import PiePagina from "./components/compartidos/PiePagina";
 import RutaProtegida from "./components/compartidos/RutaProtegida";
 import AsistenteChat from "./components/compartidos/AsistenteChat";
 import ControlZoom from "./components/compartidos/ControlZoom";
+import ToastGlobal from "./components/compartidos/ToastGlobal";
+import VisorDocumentoGlobal from "./components/compartidos/VisorDocumentoGlobal";
 
 import Inicio from "./pages/portada/Inicio";
 import Catalogo from "./pages/catalogo/Catalogo";
@@ -21,6 +24,7 @@ import Cotizacion from "./pages/cliente/Cotizacion";
 import MisCotizaciones from "./pages/cliente/MisCotizaciones";
 import Pedidos from "./pages/cliente/Pedidos";
 import MiPerfil from "./pages/cliente/MiPerfil";
+import Notificaciones from "./pages/cliente/Notificaciones";
 import AdminLayout from "./pages/admin/AdminLayout";
 import DashboardAdmin from "./pages/admin/DashboardAdmin";
 import AdminCotizaciones from "./pages/admin/AdminCotizaciones";
@@ -29,12 +33,20 @@ import NuevoProducto from "./pages/admin/NuevoProducto";
 import AdminProductos from "./pages/admin/AdminProductos";
 import AdminCategorias from "./pages/admin/AdminCategorias";
 import AdminMensajes from "./pages/admin/AdminMensajes";
+import AdminHistorial from "./pages/admin/AdminHistorial";
 import AdminClientes from "./pages/admin/AdminClientes";
+import AdminProveedores from "./pages/admin/AdminProveedores";
+import AdminTransportistas from "./pages/admin/AdminTransportistas";
+import AdminUsuarios from "./pages/admin/AdminUsuarios";
 import AdminClienteDetalle from "./pages/admin/AdminClienteDetalle";
 import AdminAsistenteIA from "./pages/admin/AdminAsistenteIA";
 
 function ContenidoApp() {
   const location = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
   const esPanelDedicado =
     location.pathname.startsWith("/admin") ||
     location.pathname.startsWith("/cliente") ||
@@ -43,6 +55,8 @@ function ContenidoApp() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50">
       <ControlZoom />
+          <ToastGlobal />
+          <VisorDocumentoGlobal />
       {!esPanelDedicado && <BarraSuperior />}
       {!esPanelDedicado && <Navbar />}
 
@@ -78,6 +92,7 @@ function ContenidoApp() {
             <Route path="mis-cotizaciones" element={<MisCotizaciones />} />
             <Route path="mis-pedidos" element={<Pedidos />} />
             <Route path="mi-perfil" element={<MiPerfil />} />
+            <Route path="notificaciones" element={<Notificaciones />} />
           </Route>
 
           <Route
@@ -111,6 +126,9 @@ function ContenidoApp() {
             <Route path="solicitudes/nueva" element={<NuevaSolicitud />} />
             <Route path="pedidos" element={<Pedidos admin />} />
             <Route path="clientes" element={<AdminClientes />} />
+            <Route path="proveedores" element={<AdminProveedores />} />
+            <Route path="transportistas" element={<AdminTransportistas />} />
+            <Route path="usuarios" element={<AdminUsuarios />} />
             <Route path="clientes/:id" element={<AdminClienteDetalle />} />
             <Route path="asistente-ia" element={<AdminAsistenteIA />} />
             <Route path="productos" element={<AdminProductos />} />
@@ -118,6 +136,7 @@ function ContenidoApp() {
             <Route path="productos/editar/:id" element={<NuevoProducto />} />
             <Route path="categorias" element={<AdminCategorias />} />
             <Route path="mensajes" element={<AdminMensajes />} />
+            <Route path="historial" element={<AdminHistorial />} />
           </Route>
         </Routes>
       </div>

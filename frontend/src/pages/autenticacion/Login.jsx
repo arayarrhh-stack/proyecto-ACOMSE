@@ -38,6 +38,9 @@ export default function Login() {
     <div className="min-h-[calc(100vh-10rem)] flex items-center justify-center bg-slate-100 px-4 py-12">
       <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-md overflow-hidden">
         <div className="bg-[#0b192c] text-white px-6 py-6 text-center border-b-4 border-[#facc15]">
+          <div className="inline-flex items-center justify-center bg-white px-3.5 py-1.5 rounded-xl mb-3">
+            <img src="/logo-acomse.png" alt="ACOMSE" className="h-10 w-auto object-contain" />
+          </div>
           <h1 className="text-2xl font-extrabold tracking-tight">Iniciar Sesión</h1>
           <p className="text-xs text-slate-300 mt-1">
             Accede a tu portal B2B de ACOMSE

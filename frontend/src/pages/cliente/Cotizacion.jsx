@@ -46,7 +46,7 @@ export default function Cotizacion() {
     nombre: usuario?.nombre || "",
     empresa: usuario?.empresa?.razon_social || "",
     rutEmpresa: usuario?.empresa?.rut || "",
-    cargo: "",
+    cargo: usuario?.cargo || usuario?.empresa?.cargo || "",
     email: usuario?.email || "",
     telefono: usuario?.empresa?.telefono || "",
     direccionDespacho: usuario?.empresa?.direccion || "",
@@ -66,6 +66,7 @@ export default function Cotizacion() {
         email: prev.email || usuario.email || "",
         empresa: prev.empresa || usuario.empresa?.razon_social || "",
         rutEmpresa: prev.rutEmpresa || usuario.empresa?.rut || "",
+        cargo: prev.cargo || usuario.cargo || usuario.empresa?.cargo || "",
         telefono: prev.telefono || usuario.empresa?.telefono || "",
         direccionDespacho: prev.direccionDespacho || usuario.empresa?.direccion || "",
       }));
@@ -117,12 +118,12 @@ export default function Cotizacion() {
       nuevosErrores.email = "Ingresa un correo válido con extensión (ej: nombre@empresa.cl).";
     }
 
-    // 5. Teléfono (opcional, pero si lo llena debe tener al menos 8 dígitos)
-    if (form.telefono.trim()) {
-      const soloDigitos = form.telefono.replace(/\D/g, "");
-      if (soloDigitos.length < 8 || soloDigitos.length > 15) {
-        nuevosErrores.telefono = "Ingresa un número válido (ej: +56 9 1234 5678).";
-      }
+    // 5. Teléfono (obligatorio, 9 dígitos sin +56)
+    const soloDigitosTel = limpiarTelefonoEnVivo(form.telefono);
+    if (!soloDigitosTel) {
+      nuevosErrores.telefono = "Ingresa tu teléfono o WhatsApp de 9 dígitos.";
+    } else if (soloDigitosTel.length !== 9) {
+      nuevosErrores.telefono = "El número debe tener exactamente 9 dígitos (sin +56).";
     }
 
     if (!form.direccionDespacho || form.direccionDespacho.trim().length < 5) {
@@ -146,25 +147,36 @@ export default function Cotizacion() {
     if (items.length === 0) return;
 
     setEnviando(true);
+    setExito(false);
+    setErrorGeneral("");
     try {
       const fnCrear =
         solicitudesService.crearSolicitud ||
         solicitudesService.enviarSolicitud ||
         solicitudesService.registrarSolicitud;
 
+      const esperaMinima = new Promise((resolve) => setTimeout(resolve, 900));
+
       if (fnCrear) {
-        await fnCrear({
-          ...form,
-          items: items.map((it) => ({
-            producto_id: it.id,
-            cantidad: it.cantidad || 1,
-            talla: it.talla || "",
-            color: it.color || "",
-          })),
-        });
+        await Promise.all([
+          fnCrear({
+            ...form,
+            items: items.map((it) => ({
+              producto_id: it.id,
+              cantidad: it.cantidad || 1,
+              talla: it.talla || "",
+              color: it.color || "",
+            })),
+          }),
+          esperaMinima,
+        ]);
+      } else {
+        await esperaMinima;
       }
+
       vaciar();
       setExito(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       setErrorGeneral(err.message || "No se pudo enviar la solicitud. Intenta nuevamente.");
     } finally {
@@ -185,6 +197,62 @@ export default function Cotizacion() {
 
   return (
     <div className="max-w-6xl mx-auto py-4 px-4">
+      {(enviando || exito) && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0b192c]/70 backdrop-blur-sm flex items-center justify-center p-4"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl px-8 py-7 max-w-sm w-full text-center space-y-4">
+            {enviando ? (
+              <>
+                <div className="w-12 h-12 mx-auto rounded-full border-4 border-slate-200 border-t-[#facc15] animate-spin" />
+                <div className="space-y-1">
+                  <p className="text-base font-extrabold text-[#0b192c]">
+                    Enviando solicitud de cotización...
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Por favor espera un momento mientras registramos tu pedido.
+                  </p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="w-14 h-14 mx-auto rounded-full bg-green-100 text-green-600 flex items-center justify-center text-3xl font-extrabold">
+                  ✓
+                </div>
+                <div className="space-y-1">
+                  <p className="text-lg font-extrabold text-[#0b192c]">
+                    ¡Cotización exitosa!
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Tu solicitud fue registrada correctamente. Te responderemos a la brevedad.
+                  </p>
+                </div>
+                <div className="pt-2 flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExito(false);
+                      navigate("/");
+                    }}
+                    className="w-full bg-[#facc15] hover:bg-yellow-300 text-[#0b192c] font-bold text-sm py-2.5 px-4 rounded-xl transition"
+                  >
+                    Muchas gracias, volver al inicio
+                  </button>
+                  <Link
+                    to="/cliente/mis-cotizaciones"
+                    onClick={() => setExito(false)}
+                    className="w-full border border-slate-300 hover:border-[#0b192c] text-[#0b192c] font-bold text-xs py-2 px-4 rounded-xl transition"
+                  >
+                    Ver Mis Cotizaciones
+                  </Link>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       <div className="text-center mb-8">
         <span className="text-xs font-extrabold uppercase tracking-widest text-[#0b192c] bg-[#facc15] px-3 py-1 rounded-full">
           Atención B2B
@@ -197,25 +265,30 @@ export default function Cotizacion() {
         </p>
       </div>
 
-      {exito && (
-        <div className="mb-6 bg-green-50 border border-green-300 text-green-900 rounded-2xl p-5 text-center space-y-2">
-          <p className="font-extrabold text-base">
-            {"\u{2713}"} ¡Solicitud de cotización enviada correctamente!
-          </p>
-          <p className="text-xs">
-            Puedes hacer seguimiento del estado en tu historial de cotizaciones.
-          </p>
-          <Link
-            to="/cliente/mis-cotizaciones"
-            className="inline-block mt-2 bg-[#0b192c] text-[#facc15] text-xs font-bold px-5 py-2 rounded-full"
-          >
-            Ver Mis Cotizaciones →
-          </Link>
-        </div>
-      )}
-
       <div className="grid lg:grid-cols-12 gap-6 items-start">
         {/* COLUMNA IZQUIERDA: Formulario con validaciones */}
+        {!usuario ? (
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden h-fit lg:col-span-7 border-slate-200 shadow-sm overflow-hidden">
+            <div className="bg-[#0b192c] text-white px-6 py-4">
+              <h2 className="font-extrabold text-base">Envía tu solicitud de cotización</h2>
+              <p className="text-xs text-slate-300 mt-0.5">
+                Inicia sesión para completar y enviar tu cotización con los datos de tu empresa.
+              </p>
+            </div>
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-slate-600">
+                Tu carrito se mantendrá guardado mientras inicias sesión o creas tu cuenta.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate("/login")}
+                className="w-full bg-[#facc15] hover:bg-yellow-400 text-[#0b192c] font-extrabold text-sm py-3 rounded-xl transition cursor-pointer"
+              >
+                Iniciar sesión para enviar cotización
+              </button>
+            </div>
+          </div>
+        ) : (
         <form
           onSubmit={manejarEnvio}
           noValidate
@@ -323,12 +396,15 @@ export default function Cotizacion() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Teléfono / WhatsApp</label>
+                  <label className={labelClass}>Teléfono / WhatsApp *</label>
                   <input
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={9}
                     name="telefono"
                     value={form.telefono}
                     onChange={cambiar}
-                    placeholder="+56 9 1234 5678"
+                    placeholder="9 1234 5678"
                     className={claseInput("telefono")}
                   />
                   {errores.telefono && (
@@ -384,6 +460,7 @@ export default function Cotizacion() {
             )}
           </div>
         </form>
+        )}
 
         {/* COLUMNA DERECHA: Productos a cotizar */}
         <aside className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
@@ -409,7 +486,7 @@ export default function Cotizacion() {
                 <p className="text-xs text-slate-500 font-semibold">Sin productos.</p>
                 <Link
                   to="/catalogo"
-                  className="inline-block text-xs font-extrabold text-[#0b192c] underline hover:text-blue-800"
+                  className="inline-block text-xs font-extrabold text-[#0b192c] underline hover:text-slate-700"
                 >
                   Ir al catálogo
                 </Link>
@@ -435,19 +512,49 @@ export default function Cotizacion() {
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <input
-                        type="number"
-                        min={1}
-                        max={30}
-                        value={item.cantidad || 1}
-                        onChange={(e) =>
-                          actualizarCantidad(item.id, Number(e.target.value), {
-                            talla: item.talla,
-                            color: item.color,
-                          })
-                        }
-                        className="w-14 border border-slate-300 rounded px-2 py-1 text-xs text-center font-bold"
-                      />
+                      <div className="inline-flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            actualizarCantidad(item.id, Math.max(1, (item.cantidad || 1) - 1), {
+                              talla: item.talla,
+                              color: item.color,
+                            })
+                          }
+                          disabled={(item.cantidad || 1) <= 1}
+                          className="px-2.5 py-1 text-xs font-bold text-[#0b192c] hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                          aria-label="Disminuir cantidad"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          min={1}
+                          max={30}
+                          value={item.cantidad || 1}
+                          onChange={(e) =>
+                            actualizarCantidad(item.id, Number(e.target.value), {
+                              talla: item.talla,
+                              color: item.color,
+                            })
+                          }
+                          className="w-11 border-x border-slate-200 py-1 text-xs text-center font-bold focus:outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            actualizarCantidad(item.id, Math.min(30, (item.cantidad || 1) + 1), {
+                              talla: item.talla,
+                              color: item.color,
+                            })
+                          }
+                          disabled={(item.cantidad || 1) >= 30}
+                          className="px-2.5 py-1 text-xs font-bold text-[#0b192c] hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                          aria-label="Aumentar cantidad"
+                        >
+                          +
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => quitar(item.id, { talla: item.talla, color: item.color })}

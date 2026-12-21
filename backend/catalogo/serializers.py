@@ -123,3 +123,9 @@ class ProductoAdminSerializer(serializers.ModelSerializer):
     class Meta:
         model = Producto
         fields = "__all__"
+
+class TransportistaSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import Transportista
+        model = Transportista
+        fields = ["id", "nombre", "rut", "telefono", "sitio_web", "activo"]

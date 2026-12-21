@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { listarClientes } from "../../services/clientes";
 import { listarProductosAdmin, listarProductos } from "../../services/catalogo";
 import { enviarSolicitud } from "../../services/solicitudes";
-import { validarRut } from "../../utils/rut";
+import { formatearRut, validarRut } from "../../utils/rut";
 
 const CANALES = [
   { valor: "telefono", etiqueta: "Teléfono" },
@@ -13,13 +13,17 @@ const CANALES = [
 ];
 
 const campo =
-  "w-full border border-slate-300 rounded-md px-3 py-2 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500";
+  "w-full border border-slate-300 rounded-md px-3 py-2 bg-white text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#0b192c] focus:border-[#0b192c]";
 const etiqueta = "block text-sm font-medium text-slate-600 mb-1";
 const tarjeta = "bg-white border border-slate-200 rounded-xl shadow-sm p-5 space-y-4";
 
 const clienteVacio = { nombre: "", empresa: "", rut: "", email: "", telefono: "" };
 const MAX_PRODUCTOS = 30;
 const MAX_CANTIDAD = 30;
+
+function limpiarTelefono(valor) {
+  return valor.replace(/(?!^\+)[^\d\s]/g, "");
+}
 
 function crearLineaDesdeProducto(p) {
   return {
@@ -199,7 +203,7 @@ function NuevaSolicitud() {
         nuevos.cliente = "Ingresa el nombre del cliente.";
       } else if (!cliente.email.trim() && !cliente.telefono.trim()) {
         nuevos.cliente = "Ingresa al menos un correo o un teléfono de contacto.";
-      } else if (cliente.rut && !validarRut(cliente.rut)) {
+      } else if (cliente.rut.trim() && !validarRut(cliente.rut.trim())) {
         nuevos.cliente = "El RUT no es válido. Revisa el número y el dígito verificador.";
       } else {
         nuevos.cliente =
@@ -244,7 +248,7 @@ function NuevaSolicitud() {
 
   if (resultado) {
     return (
-      <div className="p-8 max-w-xl">
+      <div className="p-8 max-w-xl mx-auto">
         <h1 className="text-3xl font-bold text-slate-800 mb-4">Solicitud registrada</h1>
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm p-5 space-y-2">
           <p className="text-slate-600">
@@ -255,10 +259,10 @@ function NuevaSolicitud() {
           </p>
         </div>
         <div className="mt-4 flex gap-4 text-sm font-medium">
-          <button type="button" onClick={reiniciar} className="text-blue-600 hover:underline">
+          <button type="button" onClick={reiniciar} className="text-[#0b192c] font-semibold underline decoration-[#facc15] decoration-2 underline-offset-4 hover:text-[#132946]">
             Registrar otra solicitud
           </button>
-          <Link to="/admin/cotizaciones" className="text-blue-600 hover:underline">
+          <Link to="/admin/cotizaciones" className="text-[#0b192c] font-semibold underline decoration-[#facc15] decoration-2 underline-offset-4 hover:text-[#132946]">
             Volver a las solicitudes
           </Link>
         </div>
@@ -267,10 +271,13 @@ function NuevaSolicitud() {
   }
 
   return (
-    <div className="p-8 max-w-3xl">
-      <h1 className="text-3xl font-bold text-slate-800 mb-6">
-        Registrar solicitud recibida
-      </h1>
+    <div className="p-8 max-w-3xl mx-auto">
+      <div className="mb-6">
+        <h1 className="text-3xl font-black text-[#0b192c]">
+          Registrar solicitud recibida
+        </h1>
+        <div className="w-12 h-1 bg-[#facc15] rounded-full mt-1.5" />
+      </div>
 
       {errorEnvio && (
         <div className="mb-4 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg p-3">
@@ -309,7 +316,7 @@ function NuevaSolicitud() {
                 onClick={() => setModoCliente(opcion.valor)}
                 className={`py-2 rounded-lg text-sm font-medium border transition ${
                   modoCliente === opcion.valor
-                    ? "bg-blue-600 text-white border-blue-600"
+                    ? "bg-[#0b192c] text-[#facc15] border-[#0b192c] font-semibold"
                     : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
                 }`}
               >
@@ -349,7 +356,7 @@ function NuevaSolicitud() {
                   />
                 </div>
                 <div>
-                  <label className={etiqueta}>Empresa (opcional)</label>
+                  <label className={etiqueta}>Empresa</label>
                   <input
                     type="text"
                     value={cliente.empresa}
@@ -361,11 +368,11 @@ function NuevaSolicitud() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className={etiqueta}>RUT (opcional)</label>
+                  <label className={etiqueta}>RUT</label>
                   <input
                     type="text"
                     value={cliente.rut}
-                    onChange={(e) => actualizarCliente("rut", e.target.value)}
+                    onChange={(e) => actualizarCliente("rut", formatearRut(e.target.value))}
                     className={campo}
                     placeholder="12.345.678-5"
                     maxLength={12}
@@ -385,8 +392,10 @@ function NuevaSolicitud() {
                   <label className={etiqueta}>Teléfono</label>
                   <input
                     type="tel"
+                    inputMode="tel"
+                    maxLength={18}
                     value={cliente.telefono}
-                    onChange={(e) => actualizarCliente("telefono", e.target.value)}
+                    onChange={(e) => actualizarCliente("telefono", limpiarTelefono(e.target.value))}
                     className={campo}
                     placeholder="+56 9 1234 5678"
                   />
@@ -476,7 +485,7 @@ function NuevaSolicitud() {
                       type="button"
                       disabled={lineas.length >= MAX_PRODUCTOS}
                       onClick={() => agregarDesdeCatalogo(productoSeleccionadoCatalogo)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700 transition shrink-0 disabled:opacity-40"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0b192c] text-[#facc15] text-xs font-bold hover:bg-[#132946] transition shrink-0 disabled:opacity-40"
                     >
                       {lineas.length >= MAX_PRODUCTOS ? `Máx. ${MAX_PRODUCTOS} productos` : "+ Añadir a la solicitud"}
                     </button>
@@ -499,7 +508,7 @@ function NuevaSolicitud() {
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded shrink-0">
+                            <span className="text-[11px] font-semibold text-[#facc15] bg-[#0b192c] border border-[#0b192c] px-2 py-0.5 rounded shrink-0">
                               #{idx + 1}
                             </span>
                             <span className="text-sm font-semibold text-slate-800 truncate">
@@ -567,7 +576,8 @@ function NuevaSolicitud() {
                               -
                             </button>
                             <input
-                              type="number"
+                              type="text"
+                              inputMode="numeric"
                               min="1"
                               value={l.cantidad}
                               onChange={(e) =>
@@ -618,7 +628,7 @@ function NuevaSolicitud() {
         <button
           type="submit"
           disabled={enviando || productos.length === 0}
-          className="w-full bg-blue-600 text-white font-semibold py-2.5 rounded-lg hover:bg-blue-700 transition disabled:opacity-40"
+          className="w-full bg-[#0b192c] text-[#facc15] font-bold py-2.5 rounded-lg hover:bg-[#132946] transition disabled:opacity-40"
         >
           {enviando ? "Registrando solicitud..." : "Registrar solicitud"}
         </button>

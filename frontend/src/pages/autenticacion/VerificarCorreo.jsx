@@ -45,7 +45,6 @@ function VerificarCorreo() {
           canal.postMessage({ tipo: "CUENTA_ACTIVADA" });
           canal.close();
         }
-        window.close();
       })
       .catch((e) => {
         if (!activo) return;

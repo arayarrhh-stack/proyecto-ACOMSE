@@ -138,6 +138,50 @@ class PedidoClienteSerializer(serializers.ModelSerializer):
 
     cotizacion_folio = serializers.CharField(source="cotizacion.folio", read_only=True)
     despacho = DespachoSerializer(read_only=True)
+    cliente_nombre = serializers.SerializerMethodField()
+    cliente_correo = serializers.SerializerMethodField()
+    empresa_nombre = serializers.SerializerMethodField()
+
+    def _obtener_solicitud_pedido(self, obj):
+        cot = getattr(obj, "cotizacion", None)
+        return getattr(cot, "solicitud", None) if cot else None
+
+    def _obtener_empresa_pedido(self, obj):
+        sol = self._obtener_solicitud_pedido(obj)
+        cli = getattr(sol, "cliente", None) if sol else None
+        if not cli:
+            return None
+        for attr in ("empresa", "empresa_cliente", "perfil_empresa"):
+            emp = getattr(cli, attr, None)
+            if emp is not None:
+                return emp
+        return None
+
+    def get_cliente_nombre(self, obj):
+        sol = self._obtener_solicitud_pedido(obj)
+        cli = getattr(sol, "cliente", None) if sol else None
+        if cli:
+            nombre = f"{getattr(cli, 'first_name', '') or ''} {getattr(cli, 'last_name', '') or ''}".strip()
+            if nombre:
+                return nombre
+            if getattr(cli, "email", ""):
+                return cli.email
+        return (getattr(sol, "cliente_nombre", "") or getattr(sol, "cliente_correo", "") or "").strip()
+
+    def get_cliente_correo(self, obj):
+        sol = self._obtener_solicitud_pedido(obj)
+        cli = getattr(sol, "cliente", None) if sol else None
+        return (getattr(cli, "email", "") or getattr(sol, "cliente_correo", "") or "").strip()
+
+    def get_empresa_nombre(self, obj):
+        emp = self._obtener_empresa_pedido(obj)
+        if emp is not None:
+            for campo in ("razon_social", "nombre", "nombre_fantasia"):
+                val = (getattr(emp, campo, "") or "").strip()
+                if val:
+                    return val
+        sol = self._obtener_solicitud_pedido(obj)
+        return (getattr(sol, "empresa_nombre", "") or "").strip()
 
     class Meta:
         model = Pedido
@@ -150,6 +194,9 @@ class PedidoClienteSerializer(serializers.ModelSerializer):
             "venta_total_neta",
             "despacho",
             "creado_en",
+            "cliente_nombre",
+            "cliente_correo",
+            "empresa_nombre",
         ]
 
 
@@ -205,6 +252,22 @@ class CotizacionClienteAdminSerializer(serializers.ModelSerializer):
 
     lineas_oferta = LineaCotizacionClienteAdminSerializer(many=True, read_only=True)
 
+    comprobante_tributario_url = serializers.SerializerMethodField()
+    oc_cliente_numero = serializers.SerializerMethodField()
+
+    def get_comprobante_tributario_url(self, obj):
+        pedido = getattr(obj, "pedido", None)
+        if pedido and getattr(pedido, "comprobante_tributario", None):
+            try:
+                return pedido.comprobante_tributario.url
+            except ValueError:
+                return ""
+        return ""
+
+    def get_oc_cliente_numero(self, obj):
+        pedido = getattr(obj, "pedido", None)
+        return getattr(pedido, "oc_cliente_numero", "") if pedido else ""
+
     class Meta:
         model = CotizacionCliente
         fields = "__all__"
@@ -235,6 +298,50 @@ class PedidoAdminSerializer(serializers.ModelSerializer):
     )
     pagos = PagoAdminSerializer(many=True, read_only=True)
     ordenes_compra_proveedor = OrdenCompraProveedorAdminSerializer(many=True, read_only=True)
+    cliente_nombre = serializers.SerializerMethodField()
+    cliente_correo = serializers.SerializerMethodField()
+    empresa_nombre = serializers.SerializerMethodField()
+
+    def _pedido_solicitud(self, obj):
+        cot = getattr(obj, "cotizacion", None)
+        return getattr(cot, "solicitud", None) if cot else None
+
+    def _pedido_empresa(self, obj):
+        sol = self._pedido_solicitud(obj)
+        cli = getattr(sol, "cliente", None) if sol else None
+        if not cli:
+            return None
+        for attr in ("empresa", "empresa_cliente", "perfil_empresa"):
+            emp = getattr(cli, attr, None)
+            if emp is not None:
+                return emp
+        return None
+
+    def get_cliente_nombre(self, obj):
+        sol = self._pedido_solicitud(obj)
+        cli = getattr(sol, "cliente", None) if sol else None
+        if cli:
+            nombre = f"{getattr(cli, 'first_name', '') or ''} {getattr(cli, 'last_name', '') or ''}".strip()
+            if nombre:
+                return nombre
+            if getattr(cli, "email", ""):
+                return cli.email
+        return (getattr(sol, "cliente_nombre", "") or getattr(sol, "cliente_correo", "") or "").strip()
+
+    def get_cliente_correo(self, obj):
+        sol = self._pedido_solicitud(obj)
+        cli = getattr(sol, "cliente", None) if sol else None
+        return (getattr(cli, "email", "") or getattr(sol, "cliente_correo", "") or "").strip()
+
+    def get_empresa_nombre(self, obj):
+        emp = self._pedido_empresa(obj)
+        if emp is not None:
+            for campo in ("razon_social", "nombre", "nombre_fantasia"):
+                val = (getattr(emp, campo, "") or "").strip()
+                if val:
+                    return val
+        sol = self._pedido_solicitud(obj)
+        return (getattr(sol, "empresa_nombre", "") or "").strip()
 
     class Meta:
         model = Pedido

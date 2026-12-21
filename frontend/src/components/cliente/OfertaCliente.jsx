@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { responderOferta, descargarPdfOferta } from "../../services/solicitudes";
 
 function pesos(valor) {
@@ -108,9 +108,17 @@ export default function OfertaCliente({ oferta, estado, onRespondida }) {
         <p className="text-base">Total: <span className="font-bold">{pesos(oferta.total)}</span></p>
       </div>
 
-      <p className="text-xs text-slate-500">
-        Plazo de entrega: {oferta.plazo_entrega_dias} días · Condiciones: {oferta.condiciones_comerciales}
-      </p>
+      <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm text-slate-700 space-y-2">
+        <p>
+          <span className="font-semibold text-slate-800">Plazo de entrega:</span> {oferta.plazo_entrega_dias} días
+        </p>
+        <div>
+          <p className="font-semibold text-slate-800 mb-1">Condiciones comerciales:</p>
+          <p className="whitespace-pre-line text-slate-600 leading-relaxed">
+            {oferta.condiciones_comerciales}
+          </p>
+        </div>
+      </div>
 
       {estado === "Cotización enviada" && vencida && (
         <p className="text-sm text-yellow-800 bg-yellow-100 rounded-md p-3">
@@ -124,12 +132,14 @@ export default function OfertaCliente({ oferta, estado, onRespondida }) {
             <label className="block text-sm font-medium text-slate-600 mb-1">
               N° de tu orden de compra
             </label>
-            <input
+                        <input
               value={oc}
-              onChange={(e) => setOc(e.target.value)}
-              className="w-full max-w-xs border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              maxLength={20}
+              onChange={(e) => setOc(e.target.value.slice(0, 20))}
+              className="w-full max-w-xs border border-slate-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-yellow-400"
               placeholder="OC-12345"
             />
+            <p className="text-xs text-slate-400 mt-1">{oc.length}/20 caracteres</p>
           </div>
 
           <div>
@@ -183,7 +193,7 @@ export default function OfertaCliente({ oferta, estado, onRespondida }) {
                 <button
                   type="submit"
                   disabled={enviando}
-                  className="bg-blue-600 text-white text-sm font-medium px-4 py-2 rounded-md hover:bg-blue-700 transition disabled:opacity-60"
+                  className="bg-slate-900 text-yellow-400 text-sm font-medium px-4 py-2 rounded-md hover:bg-slate-800 transition disabled:opacity-60"
                 >
                   {enviando ? "Enviando…" : "Aceptar oferta"}
                 </button>

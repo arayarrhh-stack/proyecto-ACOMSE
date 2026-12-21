@@ -14,16 +14,28 @@ function Fila({ etiqueta, valor }) {
 }
 
 export default function ProductoCard({ producto, onEliminar }) {
-  const { agregar } = useCotizacion();
+  const { agregar, maxCantidad = 30 } = useCotizacion();
+  const [cantidad, setCantidad] = useState(1);
   const { usuario } = useAuth();
   const [verFicha, setVerFicha] = useState(false);
   const [talla, setTalla] = useState(producto.tallas?.[0] ?? "");
   const [color, setColor] = useState(producto.colores?.[0] ?? "");
   const [agregado, setAgregado] = useState(false);
+  const [fotoIdx, setFotoIdx] = useState(0);
 
   const esAdmin = usuario?.rol === "admin";
   const disponible = producto.activo !== false;
   const f = producto.ficha || {};
+
+  const galeria = (() => {
+    const lista = Array.isArray(producto.imagenes) ? producto.imagenes.filter((i) => i?.url) : [];
+    if (lista.length > 0) {
+      const ordenadas = [...lista].sort((a, b) => Number(b.principal) - Number(a.principal));
+      return ordenadas.map((i) => i.url);
+    }
+    return producto.imagen ? [producto.imagen] : [];
+  })();
+  const fotoActual = galeria[fotoIdx] ?? galeria[0] ?? null;
 
   useEffect(() => {
     if (!verFicha) return;
@@ -36,8 +48,9 @@ export default function ProductoCard({ producto, onEliminar }) {
 
   function manejarAgregar() {
     if (!disponible) return;
-    agregar(producto, { talla, color });
+    agregar(producto, { talla, color, cantidad });
     setAgregado(true);
+    setCantidad(1);
     setTimeout(() => setAgregado(false), 1400);
   }
 
@@ -59,13 +72,13 @@ export default function ProductoCard({ producto, onEliminar }) {
               </span>
             )}
             {f.claseDielectrica && (
-              <span className="absolute top-2 right-2 bg-[#0b192c] text-[#facc15] text-[10px] font-bold px-2 py-0.5 rounded">
+              <span className="absolute top-2 right-2 z-10 bg-[#0b192c] text-[#facc15] text-[10px] font-bold px-2 py-0.5 rounded">
                 Clase {f.claseDielectrica}
               </span>
             )}
-            {producto.imagen ? (
+            {fotoActual ? (
               <img
-                src={producto.imagen}
+                src={fotoActual}
                 alt={producto.nombre}
                 className={`max-h-full max-w-full object-contain transition duration-200 ${
                   disponible ? "group-hover:scale-105" : "grayscale opacity-60"
@@ -73,6 +86,48 @@ export default function ProductoCard({ producto, onEliminar }) {
               />
             ) : (
               <span className="text-4xl text-slate-300">{"\u{1F9E4}"}</span>
+            )}
+            {galeria.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFotoIdx((i) => (i - 1 + galeria.length) % galeria.length);
+                  }}
+                  aria-label="Foto anterior"
+                  className="absolute left-1.5 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-full bg-white/90 hover:bg-white border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center shadow-sm"
+                >
+                  &#8249;
+                </button>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setFotoIdx((i) => (i + 1) % galeria.length);
+                  }}
+                  aria-label="Foto siguiente"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 z-10 w-6 h-6 rounded-full bg-white/90 hover:bg-white border border-slate-200 text-slate-700 font-bold text-sm flex items-center justify-center shadow-sm"
+                >
+                  &#8250;
+                </button>
+                <div className="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-10 flex gap-1 bg-white/80 px-1.5 py-0.5 rounded-full">
+                  {galeria.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setFotoIdx(idx);
+                      }}
+                      aria-label={`Ver foto ${idx + 1}`}
+                      className={`w-1.5 h-1.5 rounded-full transition ${
+                        idx === fotoIdx ? "bg-[#0b192c] scale-125" : "bg-slate-300"
+                      }`}
+                    />
+                  ))}
+                </div>
+              </>
             )}
           </div>
 
@@ -96,6 +151,21 @@ export default function ProductoCard({ producto, onEliminar }) {
               <p className="truncate">
                 <span className="font-semibold text-slate-700">Norma:</span>{" "}
                 {f.normativa}
+              </p>
+            )}
+            {(f.tensionMaxUso != null || f.tensionMaxUsoCC != null) && (
+              <p className="truncate">
+                <span className="font-semibold text-slate-700">Tensión máx.:</span>{" "}
+                {[
+                  f.tensionMaxUso != null
+                    ? `${Number(f.tensionMaxUso).toLocaleString("es-CL")} V CA`
+                    : null,
+                  f.tensionMaxUsoCC != null
+                    ? `${Number(f.tensionMaxUsoCC).toLocaleString("es-CL")} V CC`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" / ")}
               </p>
             )}
           </div>
@@ -154,30 +224,55 @@ export default function ProductoCard({ producto, onEliminar }) {
             </span>
           </div>
 
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={manejarAgregar}
-              disabled={!disponible}
-              className={`flex-1 font-bold text-xs py-2 px-3 rounded-lg transition ${
-                !disponible
-                  ? "bg-slate-200 text-slate-500 cursor-not-allowed"
+          <div className="flex items-center gap-1.5">
+            {!esAdmin && disponible && (
+              <div className="inline-flex items-center border border-slate-300 rounded-lg overflow-hidden bg-white shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCantidad((c) => Math.max(1, c - 1))}
+                  className="px-2 py-1.5 text-xs font-bold text-[#0b192c] hover:bg-slate-100 transition"
+                  aria-label="Disminuir cantidad"
+                >
+                  -
+                </button>
+                <span className="w-6 text-center text-xs font-bold text-[#0b192c] select-none">
+                  {cantidad}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCantidad((c) => Math.min(maxCantidad, c + 1))}
+                  className="px-2 py-1.5 text-xs font-bold text-[#0b192c] hover:bg-slate-100 transition"
+                  aria-label="Aumentar cantidad"
+                >
+                  +
+                </button>
+              </div>
+            )}
+            {!esAdmin && (
+              <button
+                type="button"
+                onClick={manejarAgregar}
+                disabled={!disponible}
+                className={`flex-1 font-bold text-xs py-2 px-3 rounded-lg transition ${
+                  !disponible
+                    ? "bg-slate-200 text-slate-500 cursor-not-allowed"
+                    : agregado
+                    ? "bg-green-600 text-white"
+                    : "bg-[#facc15] hover:bg-yellow-300 text-[#0b192c]"
+                }`}
+              >
+                {!disponible
+                  ? "No disponible"
                   : agregado
-                  ? "bg-green-600 text-white"
-                  : "bg-[#facc15] hover:bg-yellow-300 text-[#0b192c]"
-              }`}
-            >
-              {!disponible
-                ? "No disponible"
-                : agregado
-                ? "\u{2713} Agregado"
-                : "Cotizar"}
-            </button>
+                  ? "\u{2713} Agregado"
+                  : "Cotizar"}
+              </button>
+            )}
 
             <button
               type="button"
               onClick={() => setVerFicha(true)}
-              className="border border-slate-300 hover:border-[#0b192c] text-[#0b192c] font-bold text-xs py-2 px-3 rounded-lg transition"
+              className={`${esAdmin ? "flex-1" : ""} border border-slate-300 hover:border-[#0b192c] text-[#0b192c] font-bold text-xs py-2 px-3 rounded-lg transition`}
             >
               Ver
             </button>
@@ -249,15 +344,63 @@ export default function ProductoCard({ producto, onEliminar }) {
               </button>
             </div>
 
-            {producto.imagen && (
-              <div className="w-full h-52 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-center p-4">
-                <img
-                  src={producto.imagen}
-                  alt={producto.nombre}
-                  className={`max-h-full max-w-full object-contain ${
-                    disponible ? "" : "grayscale opacity-60"
-                  }`}
-                />
+            {fotoActual && (
+              <div className="space-y-2">
+                <div className="relative w-full h-56 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-center p-4 overflow-hidden">
+                  <img
+                    src={fotoActual}
+                    alt={producto.nombre}
+                    className={`max-h-full max-w-full object-contain ${
+                      disponible ? "" : "grayscale opacity-60"
+                    }`}
+                  />
+                  {galeria.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setFotoIdx((i) => (i - 1 + galeria.length) % galeria.length)}
+                        aria-label="Foto anterior"
+                        className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white border border-slate-200 text-slate-700 font-bold text-lg flex items-center justify-center shadow-sm"
+                      >
+                        &#8249;
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFotoIdx((i) => (i + 1) % galeria.length)}
+                        aria-label="Foto siguiente"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white border border-slate-200 text-slate-700 font-bold text-lg flex items-center justify-center shadow-sm"
+                      >
+                        &#8250;
+                      </button>
+                      <span className="absolute bottom-2 right-2 bg-[#0b192c]/80 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        {fotoIdx + 1} / {galeria.length}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {galeria.length > 1 && (
+                  <div className="flex gap-2 overflow-x-auto pb-1">
+                    {galeria.map((url, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setFotoIdx(idx)}
+                        className={`shrink-0 w-14 h-14 rounded-lg border p-1 bg-slate-50 flex items-center justify-center transition ${
+                          idx === fotoIdx
+                            ? "border-[#0b192c] ring-2 ring-[#facc15]"
+                            : "border-slate-200 opacity-70 hover:opacity-100"
+                        }`}
+                      >
+                        <img
+                          src={url}
+                          alt={`${producto.nombre} ${idx + 1}`}
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -324,10 +467,18 @@ export default function ProductoCard({ producto, onEliminar }) {
                 <Fila etiqueta="Normativa" valor={f.normativa} />
                 <Fila etiqueta="Clase dieléctrica" valor={f.claseDielectrica} />
                 <Fila
-                  etiqueta="Tensión máx. uso"
+                  etiqueta="Tensión máx. uso (CA)"
                   valor={
                     f.tensionMaxUso != null
                       ? `${Number(f.tensionMaxUso).toLocaleString("es-CL")} V`
+                      : null
+                  }
+                />
+                <Fila
+                  etiqueta="Tensión máx. uso (CC)"
+                  valor={
+                    f.tensionMaxUsoCC != null
+                      ? `${Number(f.tensionMaxUsoCC).toLocaleString("es-CL")} V`
                       : null
                   }
                 />
@@ -349,29 +500,54 @@ export default function ProductoCard({ producto, onEliminar }) {
               )}
             </div>
 
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={manejarAgregar}
-                disabled={!disponible}
-                className={`flex-1 font-bold text-sm py-2.5 px-4 rounded-xl transition ${
-                  !disponible
-                    ? "bg-slate-200 text-slate-500 cursor-not-allowed"
+            <div className="flex items-center gap-2 pt-2">
+              {!esAdmin && disponible && (
+                <div className="inline-flex items-center border border-slate-300 rounded-xl overflow-hidden bg-white shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setCantidad((c) => Math.max(1, c - 1))}
+                    className="px-3 py-2 text-sm font-bold text-[#0b192c] hover:bg-slate-100 transition"
+                    aria-label="Disminuir cantidad"
+                  >
+                    -
+                  </button>
+                  <span className="w-8 text-center text-sm font-bold text-[#0b192c] select-none">
+                    {cantidad}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCantidad((c) => Math.min(maxCantidad, c + 1))}
+                    className="px-3 py-2 text-sm font-bold text-[#0b192c] hover:bg-slate-100 transition"
+                    aria-label="Aumentar cantidad"
+                  >
+                    +
+                  </button>
+                </div>
+              )}
+              {!esAdmin && (
+                <button
+                  type="button"
+                  onClick={manejarAgregar}
+                  disabled={!disponible}
+                  className={`flex-1 font-bold text-sm py-2.5 px-4 rounded-xl transition ${
+                    !disponible
+                      ? "bg-slate-200 text-slate-500 cursor-not-allowed"
+                      : agregado
+                      ? "bg-green-600 text-white"
+                      : "bg-[#facc15] hover:bg-yellow-300 text-[#0b192c]"
+                  }`}
+                >
+                  {!disponible
+                    ? "Producto no disponible"
                     : agregado
-                    ? "bg-green-600 text-white"
-                    : "bg-[#facc15] hover:bg-yellow-300 text-[#0b192c]"
-                }`}
-              >
-                {!disponible
-                  ? "Producto no disponible"
-                  : agregado
-                  ? "\u{2713} Agregado al carrito"
-                  : "Añadir al carrito de cotizaciones"}
-              </button>
+                    ? "\u{2713} Agregado al carrito"
+                    : "Añadir al carrito de cotizaciones"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setVerFicha(false)}
-                className="border border-slate-300 hover:border-[#0b192c] text-[#0b192c] font-bold text-sm py-2.5 px-4 rounded-xl transition"
+                className={`${esAdmin ? "flex-1" : ""} border border-slate-300 hover:border-[#0b192c] text-[#0b192c] font-bold text-sm py-2.5 px-4 rounded-xl transition`}
               >
                 Cerrar
               </button>

@@ -1,13 +1,13 @@
-﻿import { useState, useRef, useEffect, useMemo } from "react";
+import { notificarExito } from "../../components/compartidos/ToastGlobal";
+import { confirmarAcomse } from "../../components/compartidos/confirmarAcomse";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-  crearProducto,
+import { crearProducto,
   actualizarProducto,
   obtenerProductoPorId,
   listarCategorias,
   marcarImagenPrincipal,
-  eliminarImagen,
-} from "../../services/catalogo";
+  eliminarImagen, listarProductos } from "../../services/catalogo";
 
 const CLAVE_CATEGORIAS = "acomse_categorias_portada";
 
@@ -20,9 +20,9 @@ const CATEGORIAS_DEFECTO = [
   { id: "6", nombre: "Instrumentos de medición", imagen: "/img/portada/cat-6.png" },
 ];
 
-const TALLAS_CHILENAS = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+const TALLAS_CHILENAS = ["XS", "S", "M", "L", "XL", "XXL", "XXXL", "7", "8", "8.5", "9", "9.5", "10", "10.5", "11", "12"];
 const TALLAS_CALZADO = Array.from({ length: 19 }, (_, i) => String(34 + i));
-const TALLAS_STANDAR = ["STANDAR"];
+const TALLAS_ESTÁNDAR = ["ESTÁNDAR"];
 
 const COLORES_DISPONIBLES = [
   { nombre: "Negro", hex: "#111827" },
@@ -85,13 +85,13 @@ function SelectorVariantes({ tallas, setTallas, colores, setColores }) {
 
   const cantRopa = tallas.filter((t) => TALLAS_CHILENAS.includes(t)).length;
   const cantCalzado = tallas.filter((t) => TALLAS_CALZADO.includes(t)).length;
-  const cantStandar = tallas.filter((t) => TALLAS_STANDAR.includes(t)).length;
+  const cantEstándar = tallas.filter((t) => TALLAS_ESTÁNDAR.includes(t)).length;
   const cantColores = colores.length;
 
   const tabs = [
     { id: "ropa", etiqueta: "Tallas ropa / guantes", cuenta: cantRopa },
     { id: "calzado", etiqueta: "Tallas calzado (34–52)", cuenta: cantCalzado },
-    { id: "standar", etiqueta: "Standar", cuenta: cantStandar },
+    { id: "standar", etiqueta: "Estándar", cuenta: cantEstándar },
     { id: "colores", etiqueta: "Colores", cuenta: cantColores },
   ];
 
@@ -125,7 +125,9 @@ function SelectorVariantes({ tallas, setTallas, colores, setColores }) {
       <div className="p-4">
         {pestana === "ropa" && (
           <div className="flex flex-wrap gap-1.5" translate="no">
-            {TALLAS_CHILENAS.map((t) => {
+            <div className="w-full space-y-2.5">
+            <div className="flex flex-wrap gap-2">
+              {TALLAS_CHILENAS.filter((x) => !/^\d/.test(x)).map((t) => {
               const activa = tallas.includes(t);
               return (
                 <button
@@ -143,6 +145,28 @@ function SelectorVariantes({ tallas, setTallas, colores, setColores }) {
                 </button>
               );
             })}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-slate-200/70">
+              {TALLAS_CHILENAS.filter((x) => /^\d/.test(x)).map((t) => {
+              const activa = tallas.includes(t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  translate="no"
+                  onClick={() => alternarTalla(t)}
+                  className={`notranslate px-3 py-1.5 rounded-lg text-xs font-extrabold border transition ${
+                    activa
+                      ? "bg-[#0b192c] text-[#facc15] border-[#0b192c]"
+                      : "bg-white text-slate-700 border-slate-300 hover:border-[#0b192c]"
+                  }`}
+                >
+                  {t}
+                </button>
+              );
+            })}
+            </div>
+          </div>
           </div>
         )}
 
@@ -171,7 +195,7 @@ function SelectorVariantes({ tallas, setTallas, colores, setColores }) {
 
         {pestana === "standar" && (
           <div className="flex flex-wrap gap-1.5" translate="no">
-            {TALLAS_STANDAR.map((t) => {
+            {TALLAS_ESTÁNDAR.map((t) => {
               const activa = tallas.includes(t);
               return (
                 <button
@@ -222,6 +246,47 @@ function SelectorVariantes({ tallas, setTallas, colores, setColores }) {
   );
 }
 
+const CLASES_DIELECTRICAS = [
+  { valor: "00", voltaje: "500 V CA / 750 V CC", ca: 500, cc: 750 },
+  { valor: "0", voltaje: "1.000 V CA / 1.500 V CC", ca: 1000, cc: 1500 },
+  { valor: "1", voltaje: "7.500 V CA / 11.250 V CC", ca: 7500, cc: 11250 },
+  { valor: "2", voltaje: "17.000 V CA / 25.500 V CC", ca: 17000, cc: 25500 },
+  { valor: "3", voltaje: "26.500 V CA / 39.750 V CC", ca: 26500, cc: 39750 },
+  { valor: "4", voltaje: "36.000 V CA / 54.000 V CC", ca: 36000, cc: 54000 },
+];
+
+const ORDEN_CLASES = CLASES_DIELECTRICAS.map((c) => c.valor);
+
+function parsearClases(texto) {
+  if (!texto) return [];
+  const limpio = String(texto).trim();
+  const rango = limpio.match(/^(00|[0-4])\s*a\s*(00|[0-4])$/i);
+  if (rango) {
+    const i1 = ORDEN_CLASES.indexOf(rango[1]);
+    const i2 = ORDEN_CLASES.indexOf(rango[2]);
+    if (i1 !== -1 && i2 !== -1) {
+      return ORDEN_CLASES.slice(Math.min(i1, i2), Math.max(i1, i2) + 1);
+    }
+  }
+  return limpio
+    .split(",")
+    .map((x) => x.trim())
+    .filter((x) => ORDEN_CLASES.includes(x));
+}
+
+function formatearClases(lista) {
+  const unicas = ORDEN_CLASES.filter((c) => lista.includes(c));
+  if (unicas.length === 0) return "";
+  if (unicas.length === 1) return unicas[0];
+  const iInicio = ORDEN_CLASES.indexOf(unicas[0]);
+  const iFin = ORDEN_CLASES.indexOf(unicas[unicas.length - 1]);
+  const esContinuo = iFin - iInicio + 1 === unicas.length;
+  if (esContinuo && unicas.length >= 3) {
+    return `${unicas[0]} a ${unicas[unicas.length - 1]}`;
+  }
+  return unicas.join(", ");
+}
+
 function NuevoProducto() {
   const { id } = useParams();
   const modoEdicion = Boolean(id);
@@ -232,10 +297,11 @@ function NuevoProducto() {
   const [skuLetras, setSkuLetras] = useState("");
   const [skuNumero, setSkuNumero] = useState("");
   const [nombre, setNombre] = useState("");
-  const [categoriaId, setCategoriaId] = useState(() => leerCategoriasLocales()[0]?.id || "1");
+  const [categoriaId, setCategoriaId] = useState("");
   const [descripcion, setDescripcion] = useState("");
-  const [claseDielectrica, setClaseDielectrica] = useState("0");
+  const [claseDielectrica, setClaseDielectrica] = useState("");
   const [tensionMaxUso, setTensionMaxUso] = useState("");
+  const [tensionMaxUsoCC, setTensionMaxUsoCC] = useState("");
   const [tallas, setTallas] = useState([]);
   const [colores, setColores] = useState([]);
   const [fotos, setFotos] = useState([]);
@@ -245,7 +311,14 @@ function NuevoProducto() {
   const [fichaActual, setFichaActual] = useState(null);
 
   const [enviando, setEnviando] = useState(false);
+  const [erroresForm, setErroresForm] = useState({});
   const [error, setError] = useState("");
+
+  function limpiarErrorForm(clave) {
+    if (erroresForm[clave]) {
+      setErroresForm((prev) => ({ ...prev, [clave]: "" }));
+    }
+  }
   const [guardado, setGuardado] = useState(false);
 
   const previas = useMemo(() => fotos.map((f) => URL.createObjectURL(f)), [fotos]);
@@ -265,8 +338,9 @@ function NuevoProducto() {
         }));
         setCategorias(normalizadas);
         setCategoriaId((actual) => {
+          if (!actual) return "";
           const existe = normalizadas.some((c) => String(c.id) === String(actual));
-          return existe ? String(actual) : String(normalizadas[0].id);
+          return existe ? String(actual) : "";
         });
       })
       .catch(() => {});
@@ -286,9 +360,12 @@ function NuevoProducto() {
       setNombre((prod.nombre || "").toUpperCase());
       setCategoriaId(String(prod.categoriaId || "1"));
       setDescripcion(prod.ficha?.descripcion || "");
-      setClaseDielectrica(prod.ficha?.claseDielectrica || "0");
+      setClaseDielectrica(prod.ficha?.claseDielectrica || "");
       setTensionMaxUso(
         prod.ficha?.tensionMaxUso != null ? String(Math.abs(prod.ficha.tensionMaxUso)) : ""
+      );
+      setTensionMaxUsoCC(
+        prod.ficha?.tensionMaxUsoCC != null ? String(Math.abs(prod.ficha.tensionMaxUsoCC)) : ""
       );
       setTallas(Array.isArray(prod.tallas) ? prod.tallas : []);
       setColores(Array.isArray(prod.colores) ? prod.colores : []);
@@ -308,10 +385,20 @@ function NuevoProducto() {
       setError(`Un producto admite hasta ${MAX_FOTOS} fotografías.`);
     }
     setFotos((prev) => [...prev, ...nuevas.slice(0, Math.max(0, espacio))]);
+    limpiarErrorForm("fotos");
   }
 
   function quitarPendiente(indice) {
     setFotos((prev) => prev.filter((_, i) => i !== indice));
+  }
+
+  function hacerPrincipalPendiente(indice) {
+    setFotos((prev) => {
+      if (indice <= 0 || indice >= prev.length) return prev;
+      const copia = [...prev];
+      const [elegida] = copia.splice(indice, 1);
+      return [elegida, ...copia];
+    });
   }
 
   async function hacerPrincipal(imagenId) {
@@ -323,7 +410,7 @@ function NuevoProducto() {
   }
 
   async function borrarImagen(imagenId) {
-    if (!window.confirm("¿Eliminar esta fotografía?")) return;
+    if (!(await confirmarAcomse("¿Eliminar esta fotografía?"))) return;
     try {
       setImagenesActuales(await eliminarImagen(id, imagenId));
     } catch (err) {
@@ -339,34 +426,56 @@ function NuevoProducto() {
   async function handleSubmit(e) {
     e.preventDefault();
     setError("");
+    const nuevos = {};
 
     const letrasLimpias = skuLetras.trim().toUpperCase();
     const numeroLimpio = skuNumero.trim();
-
     if (!letrasLimpias || !numeroLimpio) {
-      setError("Completa las letras (m\u00e1x. 3) y el n\u00famero del c\u00f3digo SKU.");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
+      nuevos.sku = "Completa las letras (máx. 3) y el número del código SKU.";
     }
 
-    if (!nombre.trim()) {
-      setError("Ingresa el nombre del producto.");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
+    if (nombre.trim().length < 2) {
+      nuevos.nombre = "Ingresa el nombre del producto (mínimo 2 caracteres).";
     }
 
-    if (!descripcion.trim()) {
-      setError("Ingresa la descripci\u00f3n t\u00e9cnica del producto.");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
+    if (!categoriaId) {
+      nuevos.categoriaId = "Debes seleccionar una categoría.";
+    }
+
+    if (!claseDielectrica || parsearClases(claseDielectrica).length === 0) {
+      nuevos.claseDielectrica = "Selecciona al menos una clase dieléctrica.";
+    }
+
+    if (descripcion.trim().length < 5) {
+      nuevos.descripcion = "Ingresa la descripción técnica del producto.";
     }
 
     const totalFotos = imagenesActuales.length + fotos.length + (imagenActual ? 1 : 0);
     if (totalFotos === 0) {
-      setError("Agrega al menos una fotograf\u00eda del producto.");
-      window.scrollTo({ top: 0, behavior: "smooth" });
-      return;
+      nuevos.fotos = "Agrega al menos una fotografía del producto.";
     }
+
+    const codigoCompleto = `${letrasLimpias}-${numeroLimpio}`;
+    if (!nuevos.sku) {
+      try {
+        const resp = await listarProductos({ pagina: 1, busqueda: codigoCompleto });
+        const lista = Array.isArray(resp) ? resp : resp?.productos || resp?.results || [];
+        const duplicado = lista.find(
+          (prod) =>
+            String(prod.codigo || "").trim().toUpperCase() === codigoCompleto &&
+            (!modoEdicion || String(prod.id) !== String(id))
+        );
+        if (duplicado) {
+          nuevos.sku = `El código SKU "${codigoCompleto}" ya está registrado en otro producto.`;
+        }
+      } catch {
+        // El servidor validará la unicidad al guardar
+      }
+    }
+
+    setErroresForm(nuevos);
+    if (Object.keys(nuevos).length > 0) return;
+
     setEnviando(true);
 
     try {
@@ -379,6 +488,7 @@ function NuevoProducto() {
         descripcion,
         claseDielectrica,
         tensionMaxUso: tensionMaxUso ? Math.abs(Number(tensionMaxUso)) : "",
+        tensionMaxUsoCC: tensionMaxUsoCC ? Math.abs(Number(tensionMaxUsoCC)) : "",
         tallasTexto: tallas.join(", "),
         coloresTexto: colores.join(", "),
         fotos,
@@ -387,6 +497,7 @@ function NuevoProducto() {
 
       if (modoEdicion) {
         const resultado = await actualizarProducto(id, payload);
+        notificarExito("Guardado con \u00e9xito");
         if (resultado.errorFotos) {
           setError(`Los datos se guardaron, pero las fotos no se subieron: ${resultado.errorFotos}`);
           return;
@@ -395,6 +506,7 @@ function NuevoProducto() {
         return;
       } else {
         const resultado = await crearProducto(payload);
+        notificarExito("Guardado con \u00e9xito");
         setGuardado(true);
         if (resultado.errorFotos) {
           setError(
@@ -404,8 +516,12 @@ function NuevoProducto() {
         setSkuLetras("");
         setSkuNumero("");
         setNombre("");
+        setCategoriaId("");
         setDescripcion("");
+        setClaseDielectrica("");
+        setErroresForm({});
         setTensionMaxUso("");
+        setTensionMaxUsoCC("");
         setTallas([]);
         setColores([]);
         setFotos([]);
@@ -417,22 +533,28 @@ function NuevoProducto() {
       const mensajeFinal = esDuplicado
         ? `Ya existe un producto registrado con el c\u00f3digo SKU ${letrasLimpias}-${numeroLimpio}.`
         : raw || "No se pudo guardar el producto.";
-      setError(mensajeFinal);
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      if (esDuplicado) {
+        setErroresForm({ sku: mensajeFinal });
+      } else {
+        setError(mensajeFinal);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
     } finally {
       setEnviando(false);
     }
   }
 
-  const campo =
-    "w-full border border-slate-300 rounded-lg px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#facc15]";
+  const campoBase =
+    "w-full border rounded-xl px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 transition";
+  const campo = `${campoBase} border-slate-300 focus:ring-[#facc15] focus:border-[#0b192c]`;
+  const campoError = `${campoBase} border-red-500 focus:ring-red-400 bg-red-50/30`;
 
   return (
     <div className="min-h-[calc(100vh-8rem)] flex items-center justify-center bg-slate-50 p-6">
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm w-full max-w-2xl space-y-5"
+        className="bg-white border border-slate-200 p-8 rounded-2xl shadow-sm w-full max-w-2xl mx-auto space-y-5"
       >
         <div>
           <h1 className="text-2xl font-extrabold text-[#0b192c] text-center">
@@ -481,11 +603,12 @@ function NuevoProducto() {
               <input
                 type="text"
                 value={skuLetras}
-                onChange={(e) =>
-                  setSkuLetras(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 3))
-                }
+                onChange={(e) => {
+                  setSkuLetras(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 3));
+                  limpiarErrorForm("sku");
+                }}
                 maxLength={3}
-                className={`${campo} uppercase text-center font-bold tracking-wider`}
+                className={`${erroresForm.sku ? campoError : campo} uppercase text-center font-bold tracking-wider`}
                 placeholder="ABC"
                 aria-label="Letras del SKU"
                 required
@@ -495,15 +618,17 @@ function NuevoProducto() {
                 type="text"
                 inputMode="numeric"
                 value={skuNumero}
-                onChange={(e) =>
-                  setSkuNumero(e.target.value.replace(/\D/g, "").slice(0, 6))
-                }
-                className={`${campo} text-center font-bold`}
+                onChange={(e) => {
+                  setSkuNumero(e.target.value.replace(/\D/g, "").slice(0, 6));
+                  limpiarErrorForm("sku");
+                }}
+                className={`${erroresForm.sku ? campoError : campo} text-center font-bold`}
                 placeholder="001"
                 aria-label="Número del SKU"
                 required
               />
             </div>
+            {erroresForm.sku && <p className="text-xs font-medium text-red-600 mt-1">{erroresForm.sku}</p>}
           </div>
 
           <div className="sm:col-span-2">
@@ -513,15 +638,83 @@ function NuevoProducto() {
             <input
               type="text"
               value={nombre}
-              onChange={(e) => setNombre(e.target.value.toUpperCase())}
-              className={`${campo} uppercase`}
+              onChange={(e) => {
+                setNombre(e.target.value.toUpperCase());
+                limpiarErrorForm("nombre");
+              }}
+              className={`${erroresForm.nombre ? campoError : campo} uppercase`}
               placeholder="EJ: GUANTES DIELÉCTRICOS CLASE 0"
               required
             />
+            {erroresForm.nombre && <p className="text-xs font-medium text-red-600 mt-1">{erroresForm.nombre}</p>}
           </div>
         </div>
 
         {/* Categoría, Clase dieléctrica y Tensión */}
+        <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              Clase dieléctrica
+            </label>
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                {CLASES_DIELECTRICAS.map((c) => {
+                  const seleccionadas = parsearClases(claseDielectrica);
+                  const activa = seleccionadas.includes(c.valor);
+                  return (
+                    <button
+                      key={c.valor}
+                      type="button"
+                      title={`Clase ${c.valor} (${c.voltaje})`}
+                      onClick={() => {
+                        const nuevas = activa
+                          ? seleccionadas.filter((x) => x !== c.valor)
+                          : [...seleccionadas, c.valor];
+                        setClaseDielectrica(formatearClases(nuevas));
+                        limpiarErrorForm("claseDielectrica");
+                        if (nuevas.length === 0) {
+                          setTensionMaxUso("");
+                          setTensionMaxUsoCC("");
+                        } else {
+                          const masAlta = [...nuevas].sort(
+                            (a, b) => ORDEN_CLASES.indexOf(a) - ORDEN_CLASES.indexOf(b)
+                          ).pop();
+                          const infoClase = CLASES_DIELECTRICAS.find((x) => x.valor === masAlta);
+                          if (infoClase) {
+                            setTensionMaxUso(String(infoClase.ca));
+                            setTensionMaxUsoCC(String(infoClase.cc));
+                          }
+                        }
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition w-full flex flex-col items-center justify-center py-2 ${
+                        activa
+                          ? "bg-[#0b192c] text-[#facc15] border-[#0b192c] shadow-sm"
+                          : "bg-white text-slate-600 border-slate-300 hover:border-[#0b192c]"
+                      }`}
+                    >
+                      <span className="text-sm font-black leading-tight">Clase {c.valor}</span>
+                      <span
+                        className={`text-[10px] font-medium leading-tight mt-0.5 ${
+                          activa ? "text-amber-300/90" : "text-slate-400"
+                        }`}
+                      >
+                        {c.ca.toLocaleString("es-CL")} V
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              {erroresForm.claseDielectrica ? (
+                <p className="text-xs font-medium text-red-600 mt-1">{erroresForm.claseDielectrica}</p>
+              ) : (
+                <p className="text-[11px] text-slate-500">
+                  {claseDielectrica
+                    ? `Se mostrará como: Clase ${claseDielectrica}`
+                    : "Selecciona al menos una clase dieléctrica (obligatorio)"}
+                </p>
+              )}
+            </div>
+          </div>
+
         <div className="grid sm:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-600 mb-1">
@@ -529,38 +722,29 @@ function NuevoProducto() {
             </label>
             <select
               value={categoriaId}
-              onChange={(e) => setCategoriaId(e.target.value)}
-              className={campo}
+              onChange={(e) => {
+                setCategoriaId(e.target.value);
+                limpiarErrorForm("categoriaId");
+              }}
+              className={erroresForm.categoriaId ? campoError : campo}
             >
+              <option value="">Selecciona una categoría...</option>
               {categorias.map((c, i) => (
                 <option key={`${c.id}-${i}`} value={c.id}>
                   {c.nombre}
                 </option>
               ))}
             </select>
+            {erroresForm.categoriaId && (
+              <p className="text-xs font-medium text-red-600 mt-1">
+                {erroresForm.categoriaId}
+              </p>
+            )}
           </div>
 
           <div>
             <label className="block text-xs font-bold text-slate-600 mb-1">
-              Clase dieléctrica
-            </label>
-            <select
-              value={claseDielectrica}
-              onChange={(e) => setClaseDielectrica(e.target.value)}
-              className={campo}
-            >
-              <option value="00">Clase 00 (500 V)</option>
-              <option value="0">Clase 0 (1.000 V)</option>
-              <option value="1">Clase 1 (7.500 V)</option>
-              <option value="2">Clase 2 (17.000 V)</option>
-              <option value="3">Clase 3 (26.500 V)</option>
-              <option value="4">Clase 4 (36.000 V)</option>
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-600 mb-1">
-              Tensión máx. uso (V)
+              Tensión máx. uso CA (V)
             </label>
             <input
               type="text"
@@ -575,6 +759,26 @@ function NuevoProducto() {
               }}
               className={campo}
               placeholder="Ej: 1000"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-600 mb-1">
+              Tensión máx. uso CC (V)
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={tensionMaxUsoCC}
+              onKeyDown={(e) => {
+                if (["-", "+", "e", "E", ".", ","].includes(e.key)) e.preventDefault();
+              }}
+              onChange={(e) => {
+                const soloDigitos = e.target.value.replace(/\D/g, "");
+                setTensionMaxUsoCC(soloDigitos);
+              }}
+              className={campo}
+              placeholder="Ej: 1500"
             />
           </div>
         </div>
@@ -594,10 +798,14 @@ function NuevoProducto() {
           <input
             type="text"
             value={descripcion}
-            onChange={(e) => setDescripcion(e.target.value)}
-            className={campo}
+            onChange={(e) => {
+              setDescripcion(e.target.value);
+              limpiarErrorForm("descripcion");
+            }}
+            className={erroresForm.descripcion ? campoError : campo}
             placeholder="Ej: Protección eléctrica certificada bajo norma IEC 60903."
           />
+          {erroresForm.descripcion && <p className="text-xs font-medium text-red-600 mt-1">{erroresForm.descripcion}</p>}
         </div>
 
         <div>
@@ -637,21 +845,50 @@ function NuevoProducto() {
                 </div>
               ))}
 
-              {fotos.map((f, i) => (
-                <div key={`${f.name}-${i}`} className="relative border border-dashed border-slate-300 rounded-xl p-2 bg-white">
-                  <span className="absolute top-1.5 left-1.5 bg-slate-200 text-slate-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
-                    Nueva
-                  </span>
-                  <img src={previas[i]} alt={f.name} className="w-full h-24 object-contain" />
-                  <button
-                    type="button"
-                    onClick={() => quitarPendiente(i)}
-                    className="mt-1.5 text-[11px] font-bold text-red-600 hover:underline"
+              {fotos.map((f, i) => {
+                const esPrincipalPendiente = imagenesActuales.length === 0 && i === 0;
+                return (
+                  <div
+                    key={`${f.name}-${i}`}
+                    className={`relative border rounded-xl p-2 bg-white ${
+                      esPrincipalPendiente
+                        ? "border-[#facc15] ring-2 ring-[#facc15]/40"
+                        : "border-dashed border-slate-300"
+                    }`}
                   >
-                    Quitar
-                  </button>
-                </div>
-              ))}
+                    {esPrincipalPendiente ? (
+                      <span className="absolute top-1.5 left-1.5 bg-[#facc15] text-[#0b192c] text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                        Principal
+                      </span>
+                    ) : (
+                      <span className="absolute top-1.5 left-1.5 bg-slate-200 text-slate-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                        Nueva
+                      </span>
+                    )}
+                    <img src={previas[i]} alt={f.name} className="w-full h-24 object-contain" />
+                    <div className="flex justify-between mt-1.5 text-[11px] font-bold">
+                      {imagenesActuales.length === 0 && !esPrincipalPendiente ? (
+                        <button
+                          type="button"
+                          onClick={() => hacerPrincipalPendiente(i)}
+                          className="text-blue-700 hover:underline"
+                        >
+                          Hacer principal
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => quitarPendiente(i)}
+                        className="text-red-600 hover:underline"
+                      >
+                        Quitar
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
 
               {imagenesActuales.length === 0 && imagenActual && (
                 <div className="border border-slate-200 rounded-xl p-2 bg-slate-50">
@@ -663,14 +900,15 @@ function NuevoProducto() {
               )}
             </div>
           )}
+          {erroresForm.fotos && <p className="text-xs font-medium text-red-600 mt-1">{erroresForm.fotos}</p>}
           <p className="text-[11px] text-slate-500 mt-2">
-            La primera fotografía que subas queda como principal; puedes cambiarla después.
+            La fotografía marcada como Principal será la portada del producto; puedes elegir cualquiera antes o después de guardar.
           </p>
         </div>
 
         <div>
           <label className="block text-xs font-bold text-slate-600 mb-1">
-            Ficha técnica (imagen) {modoEdicion && "(opcional)"}
+            Ficha técnica (imagen, opcional)
           </label>
           <input
             ref={inputFichaRef}

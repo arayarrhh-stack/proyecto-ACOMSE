@@ -99,6 +99,103 @@ def _avisar_admin_nueva_solicitud(solicitud):
     except Exception:  # el aviso nunca debe romper la creación de la solicitud
         logger.exception("No se pudo avisar a la administradora de la solicitud %s", solicitud.folio)
 
+
+def _avisar_cliente_solicitud_recibida(solicitud):
+    """RF 049: envia correo automatico con el folio al correo registrado del cliente y crea aviso."""
+    try:
+        cliente = solicitud.cliente
+        if not cliente:
+            return
+        correo_cliente = (getattr(cliente, "email", "") or "").strip()
+        empresa = getattr(cliente, "empresa", None)
+        nombre_cliente = empresa.razon_social if empresa else (cliente.first_name or correo_cliente or "Cliente")
+
+        lineas = []
+        for linea in solicitud.lineas.select_related("producto").all():
+            variante = " / ".join(x for x in [linea.talla, linea.color] if x)
+            detalle = f"- {linea.producto.nombre} x{linea.cantidad}"
+            if variante:
+                detalle += f" ({variante})"
+            lineas.append(detalle)
+
+        texto = (
+            f"Estimado/a {nombre_cliente},\n\n"
+            f"Hemos recibido correctamente su solicitud de cotizacion.\n"
+            f"Folio de confirmacion: {solicitud.folio}\n"
+            f"Estado actual: {solicitud.get_estado_display()}\n\n"
+            f"Productos solicitados:\n" + ("\n".join(lineas) if lineas else "- Sin detalle")
+        )
+        if solicitud.observaciones:
+            texto += f"\n\nObservaciones: {solicitud.observaciones}"
+        texto += "\n\nPuede revisar el seguimiento y sus notificaciones dentro de su perfil en ACOMSE."
+
+        if correo_cliente:
+            enviar_correo_transaccional(
+                destinatario_email=correo_cliente,
+                asunto=f"Confirmacion de solicitud {solicitud.folio} - ACOMSE",
+                contenido_texto=texto,
+                usuario_destinatario=None,
+                tipo_notificacion="solicitud_recibida",
+            )
+    except Exception:
+        logger.exception("No se pudo enviar confirmacion al cliente para la solicitud %s", solicitud.folio)
+
+
+def _avisar_cliente_oferta_emitida(cot_cliente):
+    """Notifica al cliente en su panel (y por correo) cuando administracion emite una oferta."""
+    try:
+        solicitud = cot_cliente.solicitud
+        cliente = getattr(solicitud, "cliente", None)
+        if not cliente:
+            return
+        correo_cliente = (getattr(cliente, "email", "") or "").strip()
+        empresa = getattr(cliente, "empresa", None)
+        nombre_cliente = empresa.razon_social if empresa else (cliente.first_name or correo_cliente or "Cliente")
+
+        texto = (
+            f"Estimado/a {nombre_cliente},\n\n"
+            f"Se ha emitido una nueva oferta comercial para su solicitud {solicitud.folio}.\n"
+            f"Folio de oferta: {cot_cliente.folio}\n"
+            f"Total: ${cot_cliente.total:,.0f} CLP\n"
+            f"Plazo de entrega: {cot_cliente.plazo_entrega_dias} dias\n"
+            f"Valida hasta: {cot_cliente.validez_hasta.strftime('%d-%m-%Y')}\n\n"
+            f"Puede revisar el detalle, descargar el PDF y aceptar o rechazar la oferta en 'Mis Cotizaciones'."
+        )
+        asunto = f"Oferta emitida {cot_cliente.folio} - ACOMSE"
+
+        if correo_cliente:
+            enviar_correo_transaccional(
+                destinatario_email=correo_cliente,
+                asunto=asunto,
+                contenido_texto=texto,
+                usuario_destinatario=cliente,
+                tipo_notificacion="oferta_emitida",
+            )
+        else:
+            from utils.models import Notificacion
+            Notificacion.objects.create(
+                destinatario=cliente,
+                tipo="oferta_emitida",
+                mensaje=f"{asunto}: {texto}",
+            )
+    except Exception:
+        logger.exception("No se pudo notificar al cliente por la oferta %s", getattr(cot_cliente, "folio", ""))
+
+
+def _sincronizar_solicitudes_vencidas():
+    hoy = date.today()
+    en_cot = Solicitud.objects.filter(
+        estado="en_cotizacion_proveedor"
+    ).prefetch_related("cotizaciones_proveedor")
+    vencidas_ids = []
+    for sol in en_cot:
+        ultima = sol.cotizaciones_proveedor.first()
+        if ultima and ultima.fecha_vigencia < hoy:
+            vencidas_ids.append(sol.id)
+    if vencidas_ids:
+        Solicitud.objects.filter(id__in=vencidas_ids).update(estado="vencida")
+
+
 class SolicitudListCreateView(APIView):
     """Lista las solicitudes propias del cliente (o todas para admin) y crea nuevas (HU-20, HU-39)."""
 
@@ -106,6 +203,7 @@ class SolicitudListCreateView(APIView):
 
     def get(self, request):
         """RNF-07: cada cliente visualiza únicamente sus propias solicitudes."""
+        _sincronizar_solicitudes_vencidas()
         if _es_administradora(request.user):
             queryset = Solicitud.objects.select_related("cliente__empresa").prefetch_related("lineas__producto").all()
         else:
@@ -159,6 +257,7 @@ class SolicitudListCreateView(APIView):
             return Response({"detalle": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         
         _avisar_admin_nueva_solicitud(solicitud)
+        _avisar_cliente_solicitud_recibida(solicitud)
         
         serializer = SolicitudSerializer(solicitud)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -190,7 +289,7 @@ class CotizacionProveedorCreateView(APIView):
                 plazo_entrega_dias=int(request.data.get("plazo_entrega_dias", 7)),
                 fecha_vigencia=fecha_vigencia,
                 costos_por_linea=request.data.get("costos_por_linea", []),
-                documento_respaldo=str(request.data.get("documento_respaldo", "")).strip(),
+                documento_respaldo=str(request.data.get("documento_respaldo", "")).strip()[:20],
             )
         except (ValidationError, ValueError, KeyError, TypeError) as exc:
             return Response({"detalle": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
@@ -246,6 +345,8 @@ class CotizacionClienteListCreateView(APIView):
         except (ValidationError, ValueError, KeyError, TypeError) as exc:
             return Response({"detalle": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
+        _avisar_cliente_oferta_emitida(cot_cliente)
+
         serializer = CotizacionClienteAdminSerializer(cot_cliente)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
@@ -277,7 +378,7 @@ class AceptarRechazarCotizacionView(APIView):
 
             pedido = aceptar_cotizacion_cliente(
                 cotizacion_cliente=cot_cliente,
-                oc_cliente_numero=request.data.get("oc_cliente_numero", ""),
+                oc_cliente_numero=str(request.data.get("oc_cliente_numero", "")).strip()[:20],
                 canal=request.data.get("canal_aceptacion", CanalOrigen.PORTAL),
                 comprobante_tributario=request.FILES.get("comprobante_tributario"),
             )
@@ -296,7 +397,7 @@ class PedidoListView(APIView):
     def get(self, request):
         """Retorna el seguimiento de pedidos según el rol del usuario."""
         if _es_administradora(request.user):
-            queryset = Pedido.objects.select_related("cotizacion", "despacho").all()
+            queryset = Pedido.objects.select_related("cotizacion__solicitud__cliente__empresa", "despacho").all()
             serializer = PedidoAdminSerializer(queryset, many=True)
         else:
             queryset = Pedido.objects.select_related("cotizacion", "despacho").filter(
@@ -430,12 +531,16 @@ class SolicitudPdfView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request, solicitud_id):
-        if not _es_administradora(request.user):
+        solicitud = get_object_or_404(Solicitud, id=solicitud_id)
+        es_dueno = (
+            getattr(solicitud, "cliente_id", None) == request.user.id
+            or getattr(solicitud, "usuario_id", None) == request.user.id
+        )
+        if not _es_administradora(request.user) and not es_dueno:
             return Response(
-                {"detalle": "Solo administración puede generar este documento."},
+                {"detalle": "No tienes permiso para descargar este documento."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        solicitud = get_object_or_404(Solicitud, id=solicitud_id)
         contenido = generar_pdf_solicitud(solicitud)
         respuesta = HttpResponse(contenido, content_type="application/pdf")
         respuesta["Content-Disposition"] = f'inline; filename="{solicitud.folio}.pdf"'

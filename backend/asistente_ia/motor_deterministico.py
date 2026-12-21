@@ -2,12 +2,12 @@
 
 # Tabla 7 y Tabla 55 (RG-02 a RG-07): tramos en corriente alterna según IEC 60903 / ASTM D120-22.
 TRAMOS_DIELECTRICOS_CA = [
-    {"regla": "RG-02", "clase": "Clase 00", "voltaje_max": 500, "ensayo": 2500, "etiqueta": "Beige"},
-    {"regla": "RG-03", "clase": "Clase 0", "voltaje_max": 1000, "ensayo": 5000, "etiqueta": "Rojo"},
-    {"regla": "RG-04", "clase": "Clase 1", "voltaje_max": 7500, "ensayo": 10000, "etiqueta": "Blanco"},
-    {"regla": "RG-05", "clase": "Clase 2", "voltaje_max": 17000, "ensayo": 20000, "etiqueta": "Amarillo"},
-    {"regla": "RG-06", "clase": "Clase 3", "voltaje_max": 26500, "ensayo": 30000, "etiqueta": "Verde"},
-    {"regla": "RG-07", "clase": "Clase 4", "voltaje_max": 36000, "ensayo": 40000, "etiqueta": "Naranja"},
+    {"regla": "RG-02", "clase": "Clase 00", "voltaje_max": 500, "voltaje_max_cc": 750, "ensayo": 2500, "etiqueta": "Beige"},
+    {"regla": "RG-03", "clase": "Clase 0", "voltaje_max": 1000, "voltaje_max_cc": 1500, "ensayo": 5000, "etiqueta": "Rojo"},
+    {"regla": "RG-04", "clase": "Clase 1", "voltaje_max": 7500, "voltaje_max_cc": 11250, "ensayo": 10000, "etiqueta": "Blanco"},
+    {"regla": "RG-05", "clase": "Clase 2", "voltaje_max": 17000, "voltaje_max_cc": 25500, "ensayo": 20000, "etiqueta": "Amarillo"},
+    {"regla": "RG-06", "clase": "Clase 3", "voltaje_max": 26500, "voltaje_max_cc": 39750, "ensayo": 30000, "etiqueta": "Verde"},
+    {"regla": "RG-07", "clase": "Clase 4", "voltaje_max": 36000, "voltaje_max_cc": 54000, "ensayo": 40000, "etiqueta": "Naranja"},
 ]
 
 AVISO_PRELIMINAR = (
@@ -152,6 +152,7 @@ def evaluar_antecedentes(antecedentes):
                 "voltaje_consultado": tension_max,
                 "clase_recomendada": tramo["clase"],
                 "voltaje_maximo": tramo["voltaje_max"],
+                "voltaje_maximo_cc": tramo["voltaje_max_cc"],
                 "tension_ensayo": tramo["ensayo"],
                 "color_etiqueta": tramo["etiqueta"],
                 "advertencia_entorno": advertencia_entorno,

@@ -4,6 +4,7 @@ import {
   marcarMensajeLeido,
   eliminarMensaje,
 } from "../../services/mensajes";
+import { notificarCambioBadgesAdmin } from "../../utils/adminVistos";
 
 export default function AdminMensajes() {
   const [mensajes, setMensajes] = useState([]);
@@ -20,6 +21,7 @@ export default function AdminMensajes() {
     try {
       const actualizado = await marcarMensajeLeido(id, !estadoActual);
       setMensajes((prev) => prev.map((m) => (m.id === id ? actualizado : m)));
+      notificarCambioBadgesAdmin();
     } catch (e) {
       setError(e.message);
     }
@@ -29,6 +31,7 @@ export default function AdminMensajes() {
     try {
       await eliminarMensaje(id);
       setMensajes((prev) => prev.filter((m) => m.id !== id));
+      notificarCambioBadgesAdmin();
     } catch (e) {
       setError(e.message);
     }
@@ -41,7 +44,7 @@ export default function AdminMensajes() {
   const noLeidos = mensajes.filter((m) => !m.leido).length;
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0b192c]">

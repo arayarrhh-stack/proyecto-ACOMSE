@@ -64,11 +64,33 @@ class RegistroClienteSerializer(serializers.Serializer):
             )
         return value
 
+    def validate_telefono(self, value):
+        value = re.sub(r"\D", "", str(value or ""))
+        if not re.fullmatch(r"\d{9}", value):
+            raise serializers.ValidationError(
+                "Ingresa un teléfono chileno válido de 9 dígitos (ej: 912345678)."
+            )
+        return value
+
     def validate(self, attrs):
-        if attrs["tipo_cliente"] == "empresa" and not attrs.get("razon_social", "").strip():
+        tipo = attrs.get("tipo_cliente", "empresa")
+        if tipo == "empresa" and not attrs.get("razon_social", "").strip():
             raise serializers.ValidationError(
                 {"razon_social": "La razón social es obligatoria para empresas."}
             )
+
+        rut = attrs.get("rut_empresa", "")
+        cuerpo_str = re.sub(r"\D", "", rut.split("-")[0]) if rut else ""
+        if cuerpo_str:
+            cuerpo = int(cuerpo_str)
+            if tipo == "persona" and cuerpo >= 50000000:
+                raise serializers.ValidationError(
+                    {"rut_empresa": "Este RUT corresponde a una empresa. Usa el registro de Empresa o ingresa un RUT de persona natural."}
+                )
+            if tipo == "empresa" and cuerpo < 50000000:
+                raise serializers.ValidationError(
+                    {"rut_empresa": "Este RUT corresponde a una persona natural. Usa el registro de Persona o ingresa un RUT de empresa."}
+                )
         return attrs
 
 
@@ -79,8 +101,8 @@ class PerfilUsuarioSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "username", "email", "first_name", "cargo", "empresa", "correo_verificado", "rol"]
-        read_only_fields = ["username", "email", "correo_verificado", "rol"]
+        fields = ["id", "username", "email", "first_name", "rut", "telefono", "cargo", "empresa", "correo_verificado", "rol"]
+        read_only_fields = ["username", "email", "rut", "correo_verificado", "rol"]
 
 
 class LoginSerializer(serializers.Serializer):
@@ -113,6 +135,8 @@ class ActualizarPerfilSerializer(serializers.Serializer):
 
     def validate_telefono(self, value):
         value = value.strip()
-        if value and not re.fullmatch(r"[0-9+()\-\s]{6,30}", value):
-            raise serializers.ValidationError("Ingresa un teléfono válido (solo números, +, - y paréntesis).")
+        if not value:
+            raise serializers.ValidationError("El teléfono de contacto es obligatorio.")
+        if not re.fullmatch(r"\d{9}", value):
+            raise serializers.ValidationError("Ingresa un teléfono chileno válido de 9 dígitos (ej: 912345678).")
         return value

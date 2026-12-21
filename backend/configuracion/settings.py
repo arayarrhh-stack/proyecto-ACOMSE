@@ -48,6 +48,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "usuarios.middleware.AuditoriaAdminMiddleware",
 ]
 
 ROOT_URLCONF = "configuracion.urls"
@@ -70,6 +71,8 @@ PASSWORD_HASHERS = [
 # Tabla 43: Protección de cookies de sesión y CSRF.
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_ENGINE = "django.contrib.sessions.backends.cache"
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_HTTPONLY = False  # Permite que el frontend lea la cookie CSRF para enviarla en las cabeceras
 

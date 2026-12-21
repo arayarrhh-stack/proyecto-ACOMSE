@@ -1,4 +1,5 @@
-﻿"""Atiende las consultas públicas del catálogo (M3) y su administración (M2).
+from rest_framework import generics
+"""Atiende las consultas públicas del catálogo (M3) y su administración (M2).
 
 Base de HU-15 (lista de productos) y HU-16 (detalle de un producto).
 HU-17 añade la búsqueda por nombre o código mediante ?busqueda=texto y el
@@ -370,3 +371,49 @@ class ProductoAdminImagenDetalleView(APIView):
             ).data,
             status=status.HTTP_200_OK,
         )
+
+class CategoriaAdminDetailView(APIView):
+    """Permite eliminar una categoria desde el panel de administracion."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, categoria_id):
+        if not _es_administradora(request.user):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        categoria = Categoria.objects.filter(pk=categoria_id).first()
+        if not categoria:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if categoria.productos.exists():
+            return Response(
+                {"detail": "No se puede eliminar una categoría que tiene productos asociados."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        categoria.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TransportistaAdminListCreateView(generics.ListCreateAPIView):
+    permission_classes = ProveedorAdminListCreateView.permission_classes
+
+    def get_queryset(self):
+        from .models import Transportista
+        qs = Transportista.objects.all()
+        if self.request.query_params.get("activos") == "true":
+            qs = qs.filter(activo=True)
+        return qs
+
+    def get_serializer_class(self):
+        from .serializers import TransportistaSerializer
+        return TransportistaSerializer
+
+
+class TransportistaAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
+    permission_classes = ProveedorAdminListCreateView.permission_classes
+
+    def get_queryset(self):
+        from .models import Transportista
+        return Transportista.objects.all()
+
+    def get_serializer_class(self):
+        from .serializers import TransportistaSerializer
+        return TransportistaSerializer

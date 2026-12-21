@@ -1,18 +1,34 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatearRut, validarRut } from "../../utils/rut";
 import { registrarCuenta } from "../../services/auth";
 
 const campoBase =
-  "w-full border rounded-md px-3 py-2 focus:outline-none focus:ring-2 transition";
-const campoNormal = `${campoBase} border-slate-300 focus:ring-blue-500`;
+  "w-full border rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 transition";
+const campoNormal = `${campoBase} border-slate-300 focus:ring-[#facc15] focus:border-[#0b192c]`;
 const campoError = `${campoBase} border-red-500 focus:ring-red-400 bg-red-50/30`;
-const etiqueta = "block text-sm font-medium text-slate-600 mb-1";
+const etiqueta = "block text-sm font-semibold text-slate-700 mb-1";
 
 const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[a-zA-Z]{2,}$/;
 const REGEX_SOLO_LETRAS = /^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/;
 
-// Nombre del campo en el servidor -> nombre del campo en este formulario
+const PATRONES_DEBILES = [
+  "123456",
+  "12345678",
+  "123456789",
+  "987654",
+  "000000",
+  "111111",
+  "qwerty",
+  "asdfgh",
+  "password",
+  "contrasena",
+  "contraseña",
+  "admin",
+  "acomse",
+  "abc123",
+];
+
 const CAMPOS_SERVIDOR = {
   rut_empresa: "rut",
   razon_social: "razonSocial",
@@ -29,8 +45,21 @@ function limpiarSoloLetras(valor) {
 }
 
 function limpiarTelefono(valor) {
-  // Permite un '+' opcional al inicio, dígitos y espacios; bloquea cualquier letra o símbolo
-  return valor.replace(/(?!^\+)[^\d\s]/g, "");
+  return valor.replace(/\D/g, "").slice(0, 9);
+}
+
+function cuerpoNumericoRut(rutTexto) {
+  const limpio = String(rutTexto || "").replace(/[^0-9kK]/g, "");
+  if (limpio.length < 2) return 0;
+  return parseInt(limpio.slice(0, -1), 10) || 0;
+}
+
+function esPasswordDebil(pwd) {
+  if (!pwd) return false;
+  const limpia = pwd.toLowerCase();
+  if (PATRONES_DEBILES.some((patron) => limpia.includes(patron))) return true;
+  if (/(.)\1{3,}/.test(pwd)) return true;
+  return false;
 }
 
 function evaluarPassword(pwd) {
@@ -82,6 +111,7 @@ function Registro() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [aceptaPolitica, setAceptaPolitica] = useState(false);
+  const [mostrarPolitica, setMostrarPolitica] = useState(false);
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -89,7 +119,8 @@ function Registro() {
 
   const esEmpresa = tipo === "empresa";
   const reglasPwd = evaluarPassword(password);
-  const passwordValida = Object.values(reglasPwd).every(Boolean);
+  const passwordDebil = esPasswordDebil(password);
+  const passwordValida = Object.values(reglasPwd).every(Boolean) && !passwordDebil;
 
   function limpiarError(clave) {
     if (errores[clave]) {
@@ -107,6 +138,13 @@ function Registro() {
 
     if (!validarRut(rut)) {
       nuevos.rut = "El RUT no es válido. Revisa el número y el dígito verificador.";
+    } else {
+      const cuerpo = cuerpoNumericoRut(rut);
+      if (!esEmpresa && cuerpo >= 50000000) {
+        nuevos.rut = "Este RUT corresponde a una empresa. Cambia a la pestaña Empresa o ingresa un RUT de persona natural.";
+      } else if (esEmpresa && cuerpo < 50000000) {
+        nuevos.rut = "Este RUT corresponde a una persona natural. Cambia a la pestaña Persona o ingresa un RUT de empresa.";
+      }
     }
 
     if (nombre.trim().length < 2 || !REGEX_SOLO_LETRAS.test(nombre.trim())) {
@@ -125,12 +163,14 @@ function Registro() {
       nuevos.email = "Ingresa un correo electrónico válido (ej: nombre@empresa.cl).";
     }
 
-    const soloDigitos = telefono.replace(/\D/g, "");
-    if (soloDigitos.length < 8 || soloDigitos.length > 15) {
-      nuevos.telefono = "Ingresa un teléfono válido de 8 a 15 dígitos (solo números).";
+    if (!/^\d{9}$/.test(telefono)) {
+      nuevos.telefono = "Ingresa un teléfono chileno válido de 9 dígitos (ej: 912345678).";
     }
 
-    if (!passwordValida) {
+    if (passwordDebil) {
+      nuevos.password =
+        "Esta contraseña es muy débil o fácil de adivinar. Evita secuencias como 12345678, qwerty o caracteres repetidos.";
+    } else if (!passwordValida) {
       nuevos.password =
         "La contraseña debe cumplir todos los requisitos de seguridad indicados arriba.";
     } else if (password !== confirmPassword) {
@@ -154,7 +194,7 @@ function Registro() {
         nombre_contacto: `${nombre.trim()} ${apellido.trim()}`,
         cargo: esEmpresa ? cargo.trim() : "",
         correo: email.trim(),
-        telefono: telefono.trim(),
+        telefono,
         password,
         acepta_politica: aceptaPolitica,
       });
@@ -173,13 +213,16 @@ function Registro() {
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="bg-white p-8 rounded-lg shadow w-full max-w-lg space-y-4"
+        className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm w-full max-w-lg space-y-4"
       >
-        <h1 className="text-2xl font-bold text-slate-800 text-center">
-          Crear cuenta
-        </h1>
+        <div className="text-center">
+          <h1 className="text-2xl font-extrabold text-[#0b192c]">
+            Crear cuenta
+          </h1>
+          <div className="h-1 w-14 bg-[#facc15] mx-auto mt-1.5 rounded"></div>
+        </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 pt-1">
           {[
             { valor: "persona", texto: "Persona" },
             { valor: "empresa", texto: "Empresa" },
@@ -191,10 +234,10 @@ function Registro() {
                 setTipo(opcion.valor);
                 setErrores({});
               }}
-              className={`py-2 rounded-md text-sm font-medium border transition ${
+              className={`py-2.5 rounded-xl text-sm font-bold border transition ${
                 tipo === opcion.valor
-                  ? "bg-blue-600 text-white border-blue-600"
-                  : "bg-white text-slate-600 border-slate-300 hover:bg-slate-100"
+                  ? "bg-[#0b192c] text-white border-[#0b192c]"
+                  : "bg-white text-slate-600 border-slate-300 hover:bg-slate-50"
               }`}
             >
               {opcion.texto}
@@ -301,18 +344,18 @@ function Registro() {
             <MensajeError texto={errores.email} />
           </div>
           <div>
-            <label className={etiqueta}>Teléfono</label>
+            <label className={etiqueta}>Teléfono (9 dígitos)</label>
             <input
               type="tel"
-              inputMode="tel"
+              inputMode="numeric"
               value={telefono}
               onChange={(e) => {
                 setTelefono(limpiarTelefono(e.target.value));
                 limpiarError("telefono");
               }}
               className={errores.telefono ? campoError : campoNormal}
-              placeholder="+56 9 1234 5678"
-              maxLength={18}
+              placeholder="912345678"
+              maxLength={9}
             />
             <MensajeError texto={errores.telefono} />
           </div>
@@ -327,9 +370,14 @@ function Registro() {
               setPassword(e.target.value);
               limpiarError("password");
             }}
-            className={errores.password ? campoError : campoNormal}
+            className={errores.password || passwordDebil ? campoError : campoNormal}
             placeholder="••••••••"
           />
+          {passwordDebil && (
+            <p className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-2">
+              ⚠ Contraseña muy débil o fácil de adivinar. Evita secuencias comunes (ej: 12345678, qwerty) o caracteres repetidos.
+            </p>
+          )}
           <ul className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-1 text-xs">
             {[
               { ok: reglasPwd.largo, texto: "Mínimo 8 caracteres" },
@@ -378,15 +426,25 @@ function Registro() {
                 setAceptaPolitica(e.target.checked);
                 limpiarError("politica");
               }}
-              className="mt-1"
+              className="mt-1 accent-[#0b192c]"
             />
-            <span>Acepto la política de privacidad de ACOMSE.</span>
+            <span>
+              Acepto la{" "}
+              <button
+                type="button"
+                onClick={() => setMostrarPolitica(true)}
+                className="text-[#0b192c] font-semibold underline decoration-[#facc15] decoration-2 underline-offset-2 hover:text-slate-700"
+              >
+                política de privacidad de ACOMSE
+              </button>
+              .
+            </span>
           </label>
           <MensajeError texto={errores.politica} />
         </div>
 
         {errorGeneral && (
-          <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-md p-3">
+          <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
             {errorGeneral}
           </p>
         )}
@@ -394,18 +452,98 @@ function Registro() {
         <button
           type="submit"
           disabled={enviando}
-          className="w-full bg-blue-600 text-white font-semibold py-2 rounded-md hover:bg-blue-700 transition disabled:opacity-60"
+          className="w-full bg-[#0b192c] text-white font-bold py-2.5 rounded-xl hover:bg-slate-800 transition disabled:opacity-60"
         >
           {enviando ? "Registrando…" : "Registrarse"}
         </button>
 
         <p className="text-sm text-slate-500 text-center">
           ¿Ya tienes cuenta?{" "}
-          <Link to="/login" className="text-blue-600 font-medium hover:underline">
+          <Link
+            to="/login"
+            className="text-[#0b192c] font-semibold underline decoration-[#facc15] decoration-2 underline-offset-2 hover:text-slate-700"
+          >
             Inicia sesión
           </Link>
         </p>
       </form>
+
+      {mostrarPolitica && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onClick={() => setMostrarPolitica(false)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[85vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+              <h2 className="text-lg font-bold text-[#0b192c]">
+                Política de Privacidad y Términos de Uso — ACOMSE
+              </h2>
+              <button
+                type="button"
+                onClick={() => setMostrarPolitica(false)}
+                className="text-slate-400 hover:text-slate-600 text-xl leading-none"
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="px-6 py-4 overflow-y-auto text-sm text-slate-600 space-y-3">
+              <p>
+                En <strong>ACOMSE</strong> resguardamos la privacidad de los datos personales y corporativos proporcionados en nuestra plataforma, en cumplimiento con la <strong>Ley N° 19.628 sobre Protección de la Vida Privada</strong> vigente en Chile.
+              </p>
+              <div>
+                <h3 className="font-semibold text-[#0b192c]">1. Datos recopilados</h3>
+                <p>
+                  Recopilamos únicamente la información necesaria para gestionar cuentas de clientes y solicitudes de cotización de Elementos de Protección Personal (EPP): nombre completo, RUT, razón social y cargo (en caso de empresas), correo electrónico y teléfono de contacto.
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-[#0b192c]">2. Finalidad del uso</h3>
+                <p>
+                  Tus datos se utilizan exclusivamente para verificar tu identidad, procesar y hacer seguimiento a tus cotizaciones, enviar notificaciones relacionadas con tu cuenta y brindar orientación técnica sobre equipamiento de seguridad eléctrica.
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-[#0b192c]">3. Seguridad y confidencialidad</h3>
+                <p>
+                  Las contraseñas se almacenan de forma encriptada y nunca son visibles para el personal de ACOMSE. No vendemos ni cedemos tus datos a terceros con fines comerciales.
+                </p>
+              </div>
+              <div>
+                <h3 className="font-semibold text-[#0b192c]">4. Derechos del titular</h3>
+                <p>
+                  Puedes solicitar en cualquier momento la actualización, rectificación o eliminación de tus datos personales escribiendo a nuestros canales oficiales de contacto.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 px-6 py-4 border-t border-slate-200">
+              <button
+                type="button"
+                onClick={() => setMostrarPolitica(false)}
+                className="px-4 py-2 text-sm font-semibold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAceptaPolitica(true);
+                  limpiarError("politica");
+                  setMostrarPolitica(false);
+                }}
+                className="px-4 py-2 text-sm font-semibold text-white bg-[#0b192c] rounded-xl hover:bg-slate-800 transition"
+              >
+                Aceptar y cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

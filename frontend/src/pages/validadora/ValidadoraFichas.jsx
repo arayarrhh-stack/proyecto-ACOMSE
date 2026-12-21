@@ -90,8 +90,8 @@ function TarjetaFicha({ producto, categoria, onValidada }) {
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <Dato etiqueta="Normativa" valor={f.normativa} />
             <Dato etiqueta="Clase dieléctrica" valor={f.claseDielectrica} />
-            <Dato etiqueta="Tensión máx. de uso (V)" valor={f.tensionMaxUso} />
-            <Dato etiqueta="Tensión de ensayo (V)" valor={f.tensionEnsayo} />
+            <Dato etiqueta="Tensión máx. uso CA (V)" valor={f.tensionMaxUso} />
+            <Dato etiqueta="Tensión máx. uso CC (V)" valor={f.tensionMaxUsoCC} />
           </div>
           {f.descripcion && <p className="text-sm text-slate-600">{f.descripcion}</p>}
 

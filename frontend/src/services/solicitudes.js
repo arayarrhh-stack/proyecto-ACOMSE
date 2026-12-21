@@ -1,4 +1,5 @@
-﻿import { pedir, descargarArchivo } from "./api";
+import { pedir, descargarArchivo } from "./api";
+import { abrirVisorDocumento } from "../components/compartidos/VisorDocumentoGlobal";
 
 
 // Acepta enviarSolicitud(items, observaciones) o enviarSolicitud({ items, empresa, rut, comentarios, ... })
@@ -68,13 +69,12 @@ export async function listarPedidos() {
 export async function descargarPdfOferta(ofertaId, folio) {
   const blob = await descargarArchivo(`/api/cotizaciones/ofertas/${ofertaId}/pdf/`);
   const url = URL.createObjectURL(blob);
-  const enlace = document.createElement("a");
-  enlace.href = url;
-  enlace.download = `${folio}.pdf`;
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  abrirVisorDocumento({
+    url,
+    nombre: `${folio}.pdf`,
+    esPdf: true,
+    esBlobUrl: true,
+  });
 }
 export async function emitirOrdenCompra(pedidoId, datos) {
   return pedir(`/api/cotizaciones/pedidos/${pedidoId}/orden-compra/`, {
@@ -94,9 +94,10 @@ export async function registrarDespacho(pedidoId, datos) {
 export async function descargarPdfSolicitud(solicitudId, folio) {
   const blob = await descargarArchivo(`/api/cotizaciones/solicitudes/${solicitudId}/pdf/`);
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${folio}.pdf`;
-  a.click();
-  URL.revokeObjectURL(url);
+  abrirVisorDocumento({
+    url,
+    nombre: `${folio}.pdf`,
+    esPdf: true,
+    esBlobUrl: true,
+  });
 }

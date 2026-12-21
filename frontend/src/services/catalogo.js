@@ -111,6 +111,7 @@ export function adaptarProducto(p) {
       normativa: p.normativa ?? extras.normativa ?? "",
       claseDielectrica: p.clase_dielectrica ?? "",
       tensionMaxUso: p.tension_max_uso_v ?? null,
+      tensionMaxUsoCC: p.tension_max_uso_cc_v ?? extras.tensionMaxUsoCC ?? null,
       tensionEnsayo: p.tension_ensayo_v ?? null,
     },
   };
@@ -138,6 +139,23 @@ export async function obtenerProductoPorId(id) {
   return lista.find((p) => String(p.id) === String(id)) || null;
 }
 
+function obtenerNormativaPorCategoria(categoriaNombre = "") {
+  const n = String(categoriaNombre)
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (n.includes("guante")) return "IEC 60903 / ASTM D120";
+  if (n.includes("herramienta") || n.includes("alicate") || n.includes("destornillador")) return "IEC 60900 / VDE 0682";
+  if (n.includes("casco") || n.includes("cabeza") || n.includes("facial")) return "ANSI/ISEA Z89.1 (Clase E) / EN 397";
+  if (n.includes("calzado") || n.includes("zapato") || n.includes("bota")) return "ASTM F2413 (EH) / NCh 2147";
+  if (n.includes("manta") || n.includes("alfombra") || n.includes("tapete")) return "ASTM D1048 / IEC 61112";
+  if (n.includes("pertiga") || n.includes("puesta a tierra")) return "IEC 60855 / ASTM F711";
+  if (n.includes("ropa") || n.includes("arco") || n.includes("traje") || n.includes("ignifug")) return "NFPA 70E / IEC 61482";
+  if (n.includes("altura") || n.includes("arnes") || n.includes("cinturon")) return "NCh 1258 / ANSI Z359";
+  return "Certificación EPP Eléctrico";
+}
+
 export async function crearProducto(datosFormulario) {
   const {
     codigo,
@@ -148,6 +166,7 @@ export async function crearProducto(datosFormulario) {
     normativa,
     claseDielectrica,
     tensionMaxUso,
+    tensionMaxUsoCC,
     tallasTexto,
     coloresTexto,
     fotos = [],
@@ -159,10 +178,10 @@ export async function crearProducto(datosFormulario) {
     nombre: nombre.trim(),
     descripcion: descripcion || "Protección eléctrica certificada.",
     categoria: Number(categoriaId) || 1,
-    normativa: normativa || "IEC 60903 / ASTM D120",
+    normativa: normativa || obtenerNormativaPorCategoria(categoriaNombre),
     clase_dielectrica: claseDielectrica || "",
     tension_max_uso_v: tensionMaxUso ? Number(tensionMaxUso) : null,
-    tension_ensayo_v: tensionMaxUso ? Number(tensionMaxUso) * 5 : null,
+    tension_ensayo_v: null,
     activo: true,
   };
 
@@ -178,6 +197,7 @@ export async function crearProducto(datosFormulario) {
     categoriaId: cuerpo.categoria,
     fichaImagen: fichaBase64,
     normativa: cuerpo.normativa,
+    tensionMaxUsoCC: tensionMaxUsoCC ? Number(tensionMaxUsoCC) : null,
     tallas: tallasTexto ? tallasTexto.split(",").map((x) => x.trim()).filter(Boolean) : [],
     colores: coloresTexto ? coloresTexto.split(",").map((x) => x.trim()).filter(Boolean) : [],
   });
@@ -205,6 +225,7 @@ export async function actualizarProducto(id, datosFormulario) {
     normativa,
     claseDielectrica,
     tensionMaxUso,
+    tensionMaxUsoCC,
     tallasTexto,
     coloresTexto,
     fotos = [],
@@ -216,10 +237,10 @@ export async function actualizarProducto(id, datosFormulario) {
     nombre: nombre.trim(),
     descripcion: descripcion ?? "",
     categoria: Number(categoriaId) || 1,
-    normativa: normativa || "IEC 60903 / ASTM D120",
+    normativa: normativa || obtenerNormativaPorCategoria(categoriaNombre),
     clase_dielectrica: claseDielectrica ?? "",
     tension_max_uso_v: tensionMaxUso ? Number(tensionMaxUso) : null,
-    tension_ensayo_v: tensionMaxUso ? Number(tensionMaxUso) * 5 : null,
+    tension_ensayo_v: null,
   };
 
   const actualizado = await pedir(`/api/catalogo/admin/productos/${id}/`, {
@@ -235,6 +256,7 @@ export async function actualizarProducto(id, datosFormulario) {
     categoriaId: cuerpo.categoria,
     fichaImagen: nuevaFicha,
     normativa: cuerpo.normativa,
+    tensionMaxUsoCC: tensionMaxUsoCC ? Number(tensionMaxUsoCC) : null,
     tallas: tallasTexto !== undefined
       ? tallasTexto.split(",").map((x) => x.trim()).filter(Boolean)
       : extraActual.tallas || [],
@@ -326,4 +348,32 @@ export async function eliminarImagen(productoId, imagenId) {
     { metodo: "DELETE" }
   );
   return adaptarImagenes(lista);
+}
+
+export async function listarProveedores() {
+  const data = await pedir("/api/catalogo/admin/proveedores/");
+  return Array.isArray(data) ? data : data?.results || [];
+}
+
+export async function crearProveedor(datos) {
+  return await pedir("/api/catalogo/admin/proveedores/", { metodo: "POST", cuerpo: datos });
+}
+
+
+export async function listarTransportistas({ activos = false } = {}) {
+  const qs = activos ? "?activos=true" : "";
+  const data = await pedir(`/api/catalogo/admin/transportistas/${qs}`);
+  return Array.isArray(data) ? data : (data?.results ?? []);
+}
+
+export async function crearTransportista(datos) {
+  return await pedir("/api/catalogo/admin/transportistas/", { metodo: "POST", cuerpo: datos });
+}
+
+export async function actualizarTransportista(id, datos) {
+  return await pedir(`/api/catalogo/admin/transportistas/${id}/`, { metodo: "PATCH", cuerpo: datos });
+}
+
+export async function eliminarTransportista(id) {
+  return await pedir(`/api/catalogo/admin/transportistas/${id}/`, { metodo: "DELETE" });
 }

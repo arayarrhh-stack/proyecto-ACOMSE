@@ -10,6 +10,8 @@ export function adaptarUsuario(p) {
     rol: ROLES[p.rol] ?? "cliente",
     verificado: p.correo_verificado,
     empresa: p.empresa ?? null,
+    cargo: p.cargo || "",
+    telefono: p.telefono || "",
   };
 }
 

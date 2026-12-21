@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listarClientes } from "../../services/clientes";
+import { listarClientes, enviarMensajeCliente } from "../../services/clientes";
 import { Link } from "react-router-dom";
 
 function Tarjeta({ titulo, valor, detalle }) {
@@ -18,6 +18,13 @@ export default function AdminClientes() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
 
+  const [clienteModal, setClienteModal] = useState(null);
+  const [asunto, setAsunto] = useState("");
+  const [mensaje, setMensaje] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [avisoModal, setAvisoModal] = useState("");
+  const [errorModal, setErrorModal] = useState("");
+
   useEffect(() => {
     setCargando(true);
     const espera = setTimeout(() => {
@@ -32,11 +39,45 @@ export default function AdminClientes() {
     return () => clearTimeout(espera);
   }, [busqueda]);
 
+  const abrirModalMensaje = (cliente) => {
+    setClienteModal(cliente);
+    setAsunto("");
+    setMensaje("");
+    setAvisoModal("");
+    setErrorModal("");
+  };
+
+  const cerrarModalMensaje = () => {
+    if (enviando) return;
+    setClienteModal(null);
+    setAvisoModal("");
+    setErrorModal("");
+  };
+
+  const manejarEnviarMensaje = async (e) => {
+    e.preventDefault();
+    if (!clienteModal) return;
+    setErrorModal("");
+    setAvisoModal("");
+    setEnviando(true);
+    try {
+      await enviarMensajeCliente(clienteModal.id, { asunto, mensaje });
+      setAsunto("");
+      setMensaje("");
+      setClienteModal(null);
+      setAvisoModal("");
+    } catch (err) {
+      setErrorModal(err.message || "No se pudo enviar el mensaje.");
+    } finally {
+      setEnviando(false);
+    }
+  };
+
   const verificadas = clientes.filter((c) => c.correo_verificado).length;
   const totalSolicitudes = clientes.reduce((suma, c) => suma + c.total_solicitudes, 0);
 
   return (
-    <div className="max-w-6xl space-y-8">
+    <div className="max-w-6xl mx-auto space-y-8">
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0b192c]">Clientes</h1>
         <div className="h-1 w-14 bg-[#facc15] mt-1 rounded"></div>
@@ -49,7 +90,7 @@ export default function AdminClientes() {
         <Tarjeta
           titulo="Clientes"
           valor={clientes.length}
-          detalle={busqueda ? "Que coinciden con la búsqueda" : "Registrados en la plataforma"}
+          detalle={busqueda ? "Que coinciden con la b?squeda" : "Registrados en la plataforma"}
         />
         <Tarjeta
           titulo="Cuentas verificadas"
@@ -69,7 +110,7 @@ export default function AdminClientes() {
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por empresa o RUT…"
+            placeholder="Buscar por empresa o RUT?"
             className="w-full sm:w-72 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#facc15]"
           />
         </div>
@@ -77,7 +118,7 @@ export default function AdminClientes() {
         {error && <p className="px-6 py-4 text-sm text-red-700">{error}</p>}
 
         {cargando ? (
-          <div className="p-6 text-sm text-slate-500">Cargando clientes…</div>
+          <div className="p-6 text-sm text-slate-500">Cargando clientes?</div>
         ) : clientes.length === 0 ? (
           <div className="p-6 text-sm text-slate-500">No se encontraron clientes.</div>
         ) : (
@@ -88,7 +129,7 @@ export default function AdminClientes() {
                   <th className="px-6 py-3">Empresa</th>
                   <th className="px-6 py-3">RUT</th>
                   <th className="px-6 py-3">Contacto</th>
-                  <th className="px-6 py-3">Teléfono</th>
+                  <th className="px-6 py-3">Tel?fono</th>
                   <th className="px-6 py-3 text-center">Solicitudes</th>
                   <th className="px-6 py-3">Cuenta</th>
                   <th className="px-6 py-3 text-right">Acciones</th>
@@ -102,12 +143,12 @@ export default function AdminClientes() {
                         {c.razon_social || c.contacto}
                       </Link>
                     </td>
-                    <td className="px-6 py-3 text-slate-600">{c.rut || "—"}</td>
+                    <td className="px-6 py-3 text-slate-600">{c.rut || "?"}</td>
                     <td className="px-6 py-3 text-slate-700">
                       {c.contacto}
                       <span className="block text-xs text-slate-400">{c.correo}</span>
                     </td>
-                    <td className="px-6 py-3 text-slate-600">{c.telefono || "—"}</td>
+                    <td className="px-6 py-3 text-slate-600">{c.telefono || "?"}</td>
                     <td className="px-6 py-3 text-center font-bold text-[#0b192c]">
                       {c.total_solicitudes}
                     </td>
@@ -122,13 +163,22 @@ export default function AdminClientes() {
                         {c.correo_verificado ? "Verificada" : "Sin verificar"}
                       </span>
                     </td>
-                                      <td className="px-6 py-3 text-right">
-                      <Link
-                        to={`/admin/clientes/${c.id}`}
-                        className="inline-block bg-[#0b192c] text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-slate-800 transition"
-                      >
-                        Ver ficha
-                      </Link>
+                    <td className="px-6 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => abrirModalMensaje(c)}
+                          className="bg-[#facc15] text-[#0b192c] text-xs font-bold px-3 py-1.5 rounded-lg hover:bg-yellow-400 transition"
+                        >
+                          Mensaje
+                        </button>
+                        <Link
+                          to={`/admin/clientes/${c.id}`}
+                          className="inline-block bg-[#0b192c] text-white text-xs font-semibold px-3 py-1.5 rounded-lg hover:bg-slate-800 transition"
+                        >
+                          Ver ficha
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -137,6 +187,83 @@ export default function AdminClientes() {
           </div>
         )}
       </section>
+
+      {clienteModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-lg overflow-hidden">
+            <div className="px-6 py-4 bg-[#0b192c] text-white flex items-center justify-between">
+              <div>
+                <h3 className="font-extrabold text-base">Enviar mensaje al cliente</h3>
+                <p className="text-xs text-slate-300 mt-0.5">
+                  {clienteModal.razon_social || clienteModal.contacto} ({clienteModal.correo})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarModalMensaje}
+                className="text-slate-300 hover:text-white text-lg font-bold px-2"
+              >
+                X
+              </button>
+            </div>
+
+            <form onSubmit={manejarEnviarMensaje} className="p-6 space-y-4">
+              {avisoModal && (
+                <div className="bg-green-50 border border-green-200 text-green-800 text-xs font-semibold px-3 py-2.5 rounded-lg">
+                  {avisoModal}
+                </div>
+              )}
+              {errorModal && (
+                <div className="bg-red-50 border border-red-200 text-red-700 text-xs font-semibold px-3 py-2.5 rounded-lg">
+                  {errorModal}
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Asunto</label>
+                <input
+                  type="text"
+                  required
+                  value={asunto}
+                  onChange={(e) => setAsunto(e.target.value)}
+                  placeholder="Ej: Actualizacion sobre su cotizacion"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#facc15]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Mensaje</label>
+                <textarea
+                  required
+                  rows={5}
+                  value={mensaje}
+                  onChange={(e) => setMensaje(e.target.value)}
+                  placeholder="Escribe el mensaje que llegara al perfil y al correo del cliente..."
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#facc15]"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={cerrarModalMensaje}
+                  disabled={enviando}
+                  className="px-4 py-2 text-xs font-bold rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 transition"
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="submit"
+                  disabled={enviando}
+                  className="px-4 py-2 text-xs font-bold rounded-lg bg-[#0b192c] text-[#facc15] hover:bg-slate-800 disabled:opacity-50 transition"
+                >
+                  {enviando ? "Enviando..." : "Enviar mensaje"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

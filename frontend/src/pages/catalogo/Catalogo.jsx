@@ -55,6 +55,63 @@ function combinarCategorias(base, extras) {
   return Array.from(mapa.values());
 }
 
+function normalizarTexto(valor) {
+  return String(valor || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+const ORDEN_CLASES = ["00", "0", "1", "2", "3", "4"];
+
+function expandirClases(raw) {
+  const texto = normalizarTexto(raw).replace(/^clase\s+/, "");
+  if (!texto) return [];
+  const resultado = new Set();
+  texto.split(/[,/]+/).forEach((parte) => {
+    const limpia = parte.trim().replace(/^clase\s+/, "");
+    const rango = limpia.match(/^(00|[0-4])\s*(?:a|al|-)\s*(00|[0-4])$/);
+    if (rango) {
+      const i1 = ORDEN_CLASES.indexOf(rango[1]);
+      const i2 = ORDEN_CLASES.indexOf(rango[2]);
+      if (i1 !== -1 && i2 !== -1) {
+        for (let i = Math.min(i1, i2); i <= Math.max(i1, i2); i++) {
+          resultado.add(ORDEN_CLASES[i]);
+        }
+      }
+    } else if (limpia) {
+      resultado.add(limpia);
+    }
+  });
+  return Array.from(resultado);
+}
+
+function coincideBusqueda(p, consultaNormalizada) {
+  if (!consultaNormalizada) return true;
+
+  const clasesRaw = String(p.ficha?.claseDielectrica ?? p.claseDielectrica ?? "");
+  const clases = expandirClases(clasesRaw);
+
+  // Si busca por clase (ej: "3", "00", "clase 3", "clase 00")
+  const matchClase = consultaNormalizada.match(/^(?:clase\s*)?(00|[0-4])$/);
+  if (matchClase) {
+    return clases.includes(matchClase[1]);
+  }
+
+  const campos = [
+    p.nombre,
+    p.codigo,
+    p.categoria,
+    p.normativa,
+    p.ficha?.normativa,
+    ...clases.map((c) => `clase ${c}`),
+  ];
+  return campos
+    .filter(Boolean)
+    .some((campo) => normalizarTexto(campo).includes(consultaNormalizada));
+}
+
 export default function Catalogo() {
   const { usuario } = useAuth();
   const ctxCotizacion = useCotizacion();
@@ -214,26 +271,18 @@ export default function Catalogo() {
   }, [productosPorCategoria]);
 
   const vistaPreviaEscritura = useMemo(() => {
-    const q = texto.trim().toLowerCase();
+    const q = normalizarTexto(texto);
     if (!q) return [];
     return productosPorCategoria
-      .filter((p) =>
-        [p.nombre, p.codigo, p.categoria, p.ficha?.descripcion]
-          .filter(Boolean)
-          .some((campo) => String(campo).toLowerCase().includes(q))
-      )
+      .filter((p) => coincideBusqueda(p, q))
       .slice(0, 4);
   }, [productosPorCategoria, texto]);
 
   const productosVisibles = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
+    const q = normalizarTexto(texto || busqueda);
 
     const filtrados = productosPorCategoria.filter((p) => {
-      const coincideTexto =
-        !q ||
-        [p.nombre, p.codigo, p.categoria, p.ficha?.descripcion]
-          .filter(Boolean)
-          .some((campo) => String(campo).toLowerCase().includes(q));
+      const coincideTexto = coincideBusqueda(p, q);
 
       const coincideClase =
         !claseFiltro || String(p.ficha?.claseDielectrica ?? "").trim() === claseFiltro;
@@ -265,6 +314,7 @@ export default function Catalogo() {
     return filtrados;
   }, [
     productosPorCategoria,
+    texto,
     busqueda,
     claseFiltro,
     tallaFiltro,
@@ -405,8 +455,12 @@ export default function Catalogo() {
               <input
                 type="search"
                 value={texto}
-                onChange={(e) => setTexto(e.target.value)}
-                placeholder="Buscar por nombre, SKU o normativa y pulsar Enter..."
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setTexto(val);
+                  setBusqueda(val.trim());
+                }}
+                placeholder="Buscar por nombre, SKU, categoría, clase o normativa..."
                 className="w-full lg:max-w-md border border-slate-300 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#facc15]"
               />
               {texto && (

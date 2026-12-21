@@ -6,7 +6,8 @@ from .views import (
     ContactoInstitucionalView,
     TableroComercialAnaliticaView,
     MensajesContactoAdminView,
-    MensajeContactoDetalleView
+    MensajeContactoDetalleView,
+    MisNotificacionesView,
 )
 
 urlpatterns = [
@@ -15,4 +16,5 @@ urlpatterns = [
     path("institucional/", ContactoInstitucionalView.as_view(), name="contacto-institucional"),
     path("mensajes/", MensajesContactoAdminView.as_view(), name="mensajes-contacto"),
     path("mensajes/<int:mensaje_id>/", MensajeContactoDetalleView.as_view(), name="mensaje-contacto-detalle"),
+    path("notificaciones/", MisNotificacionesView.as_view(), name="mis-notificaciones"),
 ]

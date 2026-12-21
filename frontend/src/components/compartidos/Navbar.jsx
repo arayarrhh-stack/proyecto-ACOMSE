@@ -106,22 +106,16 @@ function Navbar() {
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
       <nav className="max-w-[1500px] mx-auto min-h-20 px-6 py-2 flex flex-wrap items-center justify-between gap-4">
-        <Link to={esAdmin ? "/admin" : "/"} className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           <img
-            src="/img/portada/logo-casco.png"
-            onError={(e) => { e.currentTarget.style.display = "none"; }}
-            alt="Logo ACOMSE"
-            className="h-11 w-auto object-contain"
+            src="/logo-acomse.png"
+            alt="ACOMSE"
+            className="h-12 w-auto object-contain"
           />
-          <div className="leading-none">
-            <span className="text-2xl font-black tracking-tight text-[#0b192c] block">
-              ACOMSE
-            </span>
-            <span className="text-[11px] text-slate-500 font-medium">
-              Soluciones en Seguridad Industrial
-            </span>
-          </div>
-        </Link>
+          <span className="hidden sm:block text-[11px] text-slate-500 font-medium border-l border-slate-200 pl-3 leading-tight">
+            Soluciones en<br />Seguridad Industrial
+          </span>
+        </div>
 
         <div className="flex flex-wrap items-center gap-1 lg:gap-2 text-sm">
           {esAdmin ? (

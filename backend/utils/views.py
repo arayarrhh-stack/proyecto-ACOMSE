@@ -137,10 +137,48 @@ class AnaliticaAsistenteView(APIView):
         )
 
         bitacora = []
-        for c in Conversacion.objects.all()[:25]:
+        for c in Conversacion.objects.order_by("-creado_en", "-id")[:200]:
             ant = c.antecedentes if isinstance(c.antecedentes, dict) else {}
-            resumen = ant.get("tarea") or ant.get("consulta") or ant.get("descripcion") or ""
-            voltaje = ant.get("voltaje") or ant.get("tension") or ""
+            tarea_raw = str(ant.get("tarea") or ant.get("consulta") or ant.get("descripcion") or "").strip()
+            entorno = str(ant.get("entorno") or "").strip()
+            tension_raw = ant.get("tension_maxima") if ant.get("tension_maxima") not in (None, "") else (ant.get("voltaje") or ant.get("tension") or "")
+            corriente = str(ant.get("tipo_corriente") or "").strip().upper()
+            arco = ant.get("riesgo_arco")
+            fuera_dominio = ant.get("fuera_de_dominio")
+
+            partes_resumen = []
+            if tarea_raw:
+                partes_resumen.append(f"Tarea: {tarea_raw}")
+            if tension_raw != "":
+                texto_tension = f"{tension_raw} V {corriente}".strip()
+                partes_resumen.append(f"Tensión: {texto_tension}")
+            elif corriente:
+                partes_resumen.append(f"Corriente: {corriente}")
+            if entorno:
+                partes_resumen.append(f"Entorno: {entorno}")
+            if arco is True:
+                partes_resumen.append("Riesgo de arco: Sí")
+
+            sep = " · "
+            resumen = sep.join(partes_resumen) if partes_resumen else "Consulta evaluada sin antecedentes detallados"
+            voltaje = f"{tension_raw} V {corriente}".strip() if tension_raw != "" else ""
+
+            lineas_detalle = []
+            lineas_detalle.append(f"• Tarea / consulta declarada: {tarea_raw or 'No especificada'}")
+            lineas_detalle.append(f"• Tensión declarada: {voltaje or 'No declarada'}")
+            lineas_detalle.append(f"• Entorno laboral: {entorno or 'No especificado'}")
+            lineas_detalle.append(f"• Riesgo de arco eléctrico: {'Sí' if arco is True else ('No' if arco is False else 'No informado')}")
+            if fuera_dominio is not None:
+                lineas_detalle.append(f"• Fuera de dominio EPP eléctrico: {'Sí' if fuera_dominio else 'No'}")
+            if c.tiempo_respuesta_ms is not None:
+                lineas_detalle.append(f"• Tiempo de respuesta del motor: {c.tiempo_respuesta_ms} ms")
+
+            for k, val in ant.items():
+                if k in ("tarea", "consulta", "descripcion", "entorno", "tension_maxima", "voltaje", "tension", "tipo_corriente", "riesgo_arco", "fuera_de_dominio"):
+                    continue
+                if val not in (None, "", []):
+                    lineas_detalle.append(f"• {k}: {val}")
+
             bitacora.append({
                 "id": c.id,
                 "sesion": f"anon-{str(c.sesion_anonima)[:8]}",
@@ -148,7 +186,8 @@ class AnaliticaAsistenteView(APIView):
                 "decision": c.decision,
                 "derivacion": c.derivacion,
                 "voltaje": voltaje,
-                "resumen": str(resumen)[:140],
+                "resumen": resumen[:240],
+                "detalle_completo": "\n".join(lineas_detalle),
                 "tiempo_respuesta_ms": c.tiempo_respuesta_ms,
                 "creado_en": c.creado_en,
             })
@@ -298,3 +337,86 @@ class MensajeContactoDetalleView(APIView):
             return Response({"detalle": "Sin permiso."}, status=status.HTTP_403_FORBIDDEN)
         mensaje.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+def _serializar_notificacion(n):
+    return {
+        "id": n.id,
+        "tipo": n.tipo,
+        "mensaje": n.mensaje,
+        "leida": n.leida,
+        "creado_en": timezone.localtime(n.creado_en).strftime("%d-%m-%Y %H:%M"),
+    }
+
+
+class MisNotificacionesView(APIView):
+    """RF 049: panel de notificaciones del cliente autenticado (cada cliente solo ve las suyas)."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        qs = Notificacion.objects.filter(destinatario=request.user).order_by("-creado_en", "-id")
+        no_leidas = qs.filter(leida=False).count()
+        return Response(
+            {
+                "no_leidas": no_leidas,
+                "notificaciones": [_serializar_notificacion(n) for n in qs],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request):
+        """Marca como le?da una notificaci?n propia (id) o todas las del usuario (todas=true)."""
+        marcar_todas = bool(request.data.get("todas", False))
+        notif_id = request.data.get("id")
+
+        qs = Notificacion.objects.filter(destinatario=request.user)
+        if marcar_todas:
+            qs.filter(leida=False).update(leida=True)
+        elif notif_id is not None:
+            notif = get_object_or_404(qs, id=int(notif_id))
+            notif.leida = True
+            notif.save(update_fields=["leida"])
+        else:
+            return Response(
+                {"detalle": "Debe indicar 'id' o 'todas: true'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        actualizadas = Notificacion.objects.filter(destinatario=request.user).order_by("-creado_en", "-id")
+        return Response(
+            {
+                "no_leidas": actualizadas.filter(leida=False).count(),
+                "notificaciones": [_serializar_notificacion(n) for n in actualizadas],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request):
+        """Elimina una notificacion propia (id) o todas las del usuario (todas=true)."""
+        eliminar_todas = str(
+            request.query_params.get("todas", request.data.get("todas", ""))
+        ).lower() in ("true", "1", "si")
+        notif_id = request.query_params.get("id", request.data.get("id"))
+
+        qs = Notificacion.objects.filter(destinatario=request.user)
+        if eliminar_todas:
+            qs.delete()
+        elif notif_id is not None and str(notif_id).strip() != "":
+            notif = get_object_or_404(qs, id=int(notif_id))
+            notif.delete()
+        else:
+            return Response(
+                {"detalle": "Debe indicar 'id' o 'todas: true'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        restantes = Notificacion.objects.filter(destinatario=request.user).order_by("-creado_en", "-id")
+        return Response(
+            {
+                "no_leidas": restantes.filter(leida=False).count(),
+                "notificaciones": [_serializar_notificacion(n) for n in restantes],
+            },
+            status=status.HTTP_200_OK,
+        )
+

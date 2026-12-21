@@ -10,6 +10,7 @@ import RutaProtegida from "./components/compartidos/RutaProtegida";
 import AsistenteChat from "./components/compartidos/AsistenteChat";
 import ControlZoom from "./components/compartidos/ControlZoom";
 import ToastGlobal from "./components/compartidos/ToastGlobal";
+import VisorDocumentoGlobal from "./components/compartidos/VisorDocumentoGlobal";
 
 import Inicio from "./pages/portada/Inicio";
 import Catalogo from "./pages/catalogo/Catalogo";
@@ -55,6 +56,7 @@ function ContenidoApp() {
     <div className="min-h-screen flex flex-col bg-slate-50">
       <ControlZoom />
           <ToastGlobal />
+          <VisorDocumentoGlobal />
       {!esPanelDedicado && <BarraSuperior />}
       {!esPanelDedicado && <Navbar />}
 

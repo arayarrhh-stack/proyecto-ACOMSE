@@ -88,7 +88,7 @@ function NuevaSolicitud() {
       .then((data) => {
         if (!activo) return;
         const lista = Array.isArray(data) ? data : data?.results || [];
-        setClientes(lista.filter((c) => !esCuentaAdmin(c)));
+        setClientes(lista.filter((c) => !esCuentaAdmin(c) && c?.correo_verificado !== false && c?.email_verificado !== false && c?.verificado !== false && c?.esta_verificado !== false && c?.is_verified !== false && c?.is_active !== false && c?.activo !== false));
       })
       .catch(() => {
         if (!activo) return;

@@ -12,26 +12,45 @@ User = get_user_model()
 @transaction.atomic
 def registrar_empresa_y_usuario(data):
     """Registra una empresa o persona natural y su contacto principal (HU-01, RF-01)."""
-    tipo = str(data.get("tipo_cliente", "empresa")).strip()
+    tipo = str(data.get("tipo_cliente", "empresa")).strip().lower()
     rut = normalizar_rut(data.get("rut_empresa", ""))
     correo = str(data.get("correo", "")).strip().lower()
     nombre = str(data.get("nombre_contacto", "")).strip()
-    # Una persona natural queda registrada con su propio nombre en lugar de razón social.
-    razon_social = nombre if tipo == "persona" else str(data.get("razon_social", "")).strip()
+    telefono = str(data.get("telefono", "")).strip()
 
     if not rut:
         raise ValidationError("El RUT no es válido.")
 
-    if EmpresaCliente.objects.filter(rut=rut).exists():
-        raise ValidationError("Ya existe una cuenta registrada con este RUT.")
-
     if User.objects.filter(email=correo).exists():
         raise ValidationError("Ya existe un usuario registrado con este correo electrónico.")
+
+    if tipo == "persona":
+        if User.objects.filter(rut=rut).exists() or EmpresaCliente.objects.filter(rut=rut).exists():
+            raise ValidationError("Ya existe una cuenta registrada con este RUT.")
+
+        usuario = User.objects.create_user(
+            username=correo,
+            email=correo,
+            first_name=nombre,
+            password=data.get("password"),
+            rol=RolUsuario.CLIENTE,
+            empresa=None,
+            rut=rut,
+            telefono=telefono,
+            cargo="",
+            correo_verificado=False,
+        )
+        return usuario
+
+    # Registro de Empresa
+    razon_social = str(data.get("razon_social", "")).strip()
+    if EmpresaCliente.objects.filter(rut=rut).exists():
+        raise ValidationError("Ya existe una empresa registrada con este RUT.")
 
     empresa = EmpresaCliente.objects.create(
         razon_social=razon_social,
         rut=rut,
-        telefono=str(data.get("telefono", "")).strip(),
+        telefono=telefono,
         politica_privacidad_aceptada=True,
         politica_version="1.0",
     )
@@ -41,10 +60,12 @@ def registrar_empresa_y_usuario(data):
         email=correo,
         first_name=nombre,
         password=data.get("password"),
-        rol=RolUsuario.CLIENTE,
+        rol=RolUsuario.CLIENTE_EMPRESA,
         empresa=empresa,
-        cargo="" if tipo == "persona" else str(data.get("cargo", "")).strip(),
-        correo_verificado=False,  # Exige verificación posterior por RF-02
+        rut="",
+        telefono=telefono,
+        cargo=str(data.get("cargo", "")).strip(),
+        correo_verificado=False,
     )
 
     return usuario

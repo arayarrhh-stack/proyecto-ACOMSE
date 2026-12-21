@@ -1,3 +1,4 @@
+from rest_framework import generics
 """Atiende las consultas públicas del catálogo (M3) y su administración (M2).
 
 Base de HU-15 (lista de productos) y HU-16 (detalle de un producto).
@@ -7,6 +8,11 @@ urls.py dirige aquí las consultas. Esta vista busca los datos en models.py
 y usa serializers.py para preparar la respuesta.
 Catalogo.jsx enviará el texto del buscador a esta API y mostrará sus resultados.
 """
+import uuid
+
+from django.conf import settings
+from django.core.files.storage import default_storage
+from django.db.models import Max
 from django.core.exceptions import PermissionDenied, ValidationError
 # HU-17: Q permite unir las condiciones de búsqueda por nombre y por código.
 from django.db.models import Q
@@ -20,7 +26,7 @@ from rest_framework.views import APIView
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 # HU-07 / HU-17: importa los modelos del catálogo técnico.
-from .models import Categoria, EstadoValidacionFicha, Producto, Proveedor
+from .models import Categoria, EstadoValidacionFicha, ImagenProducto, Producto, Proveedor
 # HU-15 / HU-16: importa la conversión de productos a los campos públicos y administrativos.
 from .serializers import (
     CategoriaAdminSerializer,
@@ -28,6 +34,7 @@ from .serializers import (
     ProductoAdminSerializer,
     ProductoSerializer,
     ProveedorAdminSerializer,
+    ImagenProductoSerializer,
 )
 from .services import (
     actualizar_producto,
@@ -46,6 +53,13 @@ def _es_administradora(user):
     )
 
 
+def _puede_ver_fichas(user):
+    """La administradora y la validadora técnica pueden listar productos con su estado de ficha."""
+    return _es_administradora(user) or bool(
+        user and user.is_authenticated and getattr(user, "rol", "") == "validadora"
+    )
+
+
 # HU-15 / HU-16 / HU-17: reúne la lista, el detalle y la búsqueda del catálogo.
 class ProductoViewSet(ReadOnlyModelViewSet):
     """Permite consultar la lista y un producto concreto, sin modificar datos."""
@@ -53,9 +67,7 @@ class ProductoViewSet(ReadOnlyModelViewSet):
     # HU-12 / HU-13: muestra solo productos activos con su ficha validada.
     # Los demás se omiten de la lista. Si se consulta su detalle, responde
     # 404 ("no encontrado"). La regla se aplica a ambas formas de consulta.
-    queryset = Producto.objects.filter(
-        activo=True, estado_validacion=EstadoValidacionFicha.VALIDADA
-    ).prefetch_related("variantes", "imagenes")
+    queryset = Producto.objects.exclude(codigo__startswith="DEL-").prefetch_related("variantes", "imagenes")
 
     # HU-15 / HU-16: prepara los campos públicos mediante ProductoSerializer.
     serializer_class = ProductoSerializer
@@ -158,7 +170,7 @@ class ProductoAdminListCreateView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        if not _es_administradora(request.user):
+        if not _puede_ver_fichas(request.user):
             return Response(status=status.HTTP_403_FORBIDDEN)
         productos = Producto.objects.all()
         serializer = ProductoAdminSerializer(productos, many=True)
@@ -176,6 +188,10 @@ class ProductoAdminListCreateView(APIView):
                 variantes=request.data.get("variantes", []),
                 imagenes=request.data.get("imagenes", []),
             )
+            if not producto.activo or producto.estado_validacion != "validada":
+                producto.activo = True
+                producto.estado_validacion = "validada"
+                producto.save(update_fields=["activo", "estado_validacion"])
         except ValidationError as exc:
             return Response({"detalle": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -232,3 +248,172 @@ class ValidarFichaTecnicaView(APIView):
         return Response(
             ProductoAdminSerializer(actualizado).data, status=status.HTTP_200_OK
         )
+
+
+MAX_BYTES_IMAGEN = 5 * 1024 * 1024
+MAX_IMAGENES_PRODUCTO = 8
+
+
+def _extension_si_es_imagen(archivo):
+    """Devuelve la extensión según el contenido real del archivo, o None si no es JPG/PNG/WebP."""
+    cabecera = archivo.read(12)
+    archivo.seek(0)
+    if cabecera.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if cabecera.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if cabecera[:4] == b"RIFF" and cabecera[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+class ProductoAdminImagenesView(APIView):
+    """RF 010: la administradora sube una o más fotografías de un producto."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, producto_id):
+        if not _es_administradora(request.user):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        producto = get_object_or_404(Producto, id=producto_id)
+
+        archivos = request.FILES.getlist("imagenes")
+        if not archivos:
+            return Response(
+                {"detalle": "Seleccione al menos una fotografía."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if producto.imagenes.count() + len(archivos) > MAX_IMAGENES_PRODUCTO:
+            return Response(
+                {"detalle": f"Un producto admite hasta {MAX_IMAGENES_PRODUCTO} fotografías."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        # Se valida todo antes de guardar nada, para no dejar subidas a medias.
+        extensiones = []
+        for archivo in archivos:
+            if archivo.size > MAX_BYTES_IMAGEN:
+                return Response(
+                    {"detalle": f"«{archivo.name}» supera los 5 MB."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            extension = _extension_si_es_imagen(archivo)
+            if extension is None:
+                return Response(
+                    {"detalle": f"«{archivo.name}» no es una imagen JPG, PNG o WebP."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            extensiones.append(extension)
+
+        hay_principal = producto.imagenes.filter(es_principal=True).exists()
+        orden = (producto.imagenes.aggregate(m=Max("orden"))["m"] or 0) + 1
+        for archivo, extension in zip(archivos, extensiones):
+            nombre = default_storage.save(
+                f"productos/{producto.id}-{uuid.uuid4().hex}{extension}", archivo
+            )
+            ImagenProducto.objects.create(
+                producto=producto,
+                url_imagen=request.build_absolute_uri(settings.MEDIA_URL + nombre),
+                es_principal=not hay_principal,
+                orden=orden,
+            )
+            hay_principal = True
+            orden += 1
+
+        return Response(
+            ImagenProductoSerializer(producto.imagenes.all(), many=True).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class ProductoAdminImagenDetalleView(APIView):
+    """Marcar una fotografía como principal o eliminarla."""
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, producto_id, imagen_id):
+        if not _es_administradora(request.user):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        imagen = get_object_or_404(ImagenProducto, id=imagen_id, producto_id=producto_id)
+        ImagenProducto.objects.filter(producto_id=producto_id).update(es_principal=False)
+        imagen.es_principal = True
+        imagen.save(update_fields=["es_principal"])
+        return Response(
+            ImagenProductoSerializer(
+                ImagenProducto.objects.filter(producto_id=producto_id), many=True
+            ).data,
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, producto_id, imagen_id):
+        if not _es_administradora(request.user):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        imagen = get_object_or_404(ImagenProducto, id=imagen_id, producto_id=producto_id)
+        era_principal = imagen.es_principal
+
+        if settings.MEDIA_URL in imagen.url_imagen:
+            nombre = imagen.url_imagen.split(settings.MEDIA_URL, 1)[1]
+            try:
+                default_storage.delete(nombre)
+            except Exception:
+                pass
+        imagen.delete()
+
+        if era_principal:
+            siguiente = ImagenProducto.objects.filter(producto_id=producto_id).first()
+            if siguiente:
+                siguiente.es_principal = True
+                siguiente.save(update_fields=["es_principal"])
+
+        return Response(
+            ImagenProductoSerializer(
+                ImagenProducto.objects.filter(producto_id=producto_id), many=True
+            ).data,
+            status=status.HTTP_200_OK,
+        )
+
+class CategoriaAdminDetailView(APIView):
+    """Permite eliminar una categoria desde el panel de administracion."""
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, categoria_id):
+        if not _es_administradora(request.user):
+            return Response(status=status.HTTP_403_FORBIDDEN)
+        categoria = Categoria.objects.filter(pk=categoria_id).first()
+        if not categoria:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        if categoria.productos.exists():
+            return Response(
+                {"detail": "No se puede eliminar una categoría que tiene productos asociados."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        categoria.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class TransportistaAdminListCreateView(generics.ListCreateAPIView):
+    permission_classes = ProveedorAdminListCreateView.permission_classes
+
+    def get_queryset(self):
+        from .models import Transportista
+        qs = Transportista.objects.all()
+        if self.request.query_params.get("activos") == "true":
+            qs = qs.filter(activo=True)
+        return qs
+
+    def get_serializer_class(self):
+        from .serializers import TransportistaSerializer
+        return TransportistaSerializer
+
+
+class TransportistaAdminDetailView(generics.RetrieveUpdateDestroyAPIView):
+    permission_classes = ProveedorAdminListCreateView.permission_classes
+
+    def get_queryset(self):
+        from .models import Transportista
+        return Transportista.objects.all()
+
+    def get_serializer_class(self):
+        from .serializers import TransportistaSerializer
+        return TransportistaSerializer

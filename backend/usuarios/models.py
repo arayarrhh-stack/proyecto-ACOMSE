@@ -6,8 +6,9 @@ from django.db import models
 class RolUsuario(models.TextChoices):
     """Roles definidos en la arquitectura para el control de acceso (apartado 5.1.1)."""
 
-    CLIENTE = "cliente", "Cliente corporativo"
-    ADMINISTRADORA = "administradora", "Administradora"
+    CLIENTE = "cliente", "Cliente"
+    CLIENTE_EMPRESA = "cliente_empresa", "Cliente empresa"
+    ADMINISTRADORA = "administradora", "Administrador(a)"
     VALIDADORA = "validadora", "Validadora técnica"
 
 
@@ -44,9 +45,38 @@ class Usuario(AbstractUser):
         blank=True,
         related_name="contactos",
     )
+    rut = models.CharField(max_length=12, blank=True, default="", db_index=True)
+    telefono = models.CharField(max_length=30, blank=True, default="")
     cargo = models.CharField(max_length=100, blank=True, default="")
     correo_verificado = models.BooleanField(default=False)
     eliminado_anonimizado = models.BooleanField(default=False)
 
     def __str__(self):
         return f"{self.username} ({self.rol})"
+
+class HistorialCambio(models.Model):
+    """Registro de auditor?a de todas las acciones de escritura hechas por administradores."""
+
+    usuario = models.ForeignKey(
+        Usuario,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="historial_cambios",
+    )
+    usuario_nombre = models.CharField(max_length=150, blank=True)
+    accion = models.CharField(max_length=30)  # CREAR, EDITAR, ELIMINAR
+    metodo = models.CharField(max_length=10)
+    modulo = models.CharField(max_length=50)
+    ruta = models.CharField(max_length=255)
+    detalle = models.TextField(blank=True)
+    codigo_estado = models.PositiveSmallIntegerField(default=200)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-fecha"]
+        verbose_name = "Historial de cambio"
+        verbose_name_plural = "Historial de cambios"
+
+    def __str__(self):
+        return f"[{self.fecha:%Y-%m-%d %H:%M}] {self.usuario_nombre} - {self.accion} ({self.modulo})"

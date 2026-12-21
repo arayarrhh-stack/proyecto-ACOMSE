@@ -87,7 +87,7 @@ def calcular_precio_unitario_venta(costo_unitario, margen_porcentaje, recargo_un
 
 
 @transaction.atomic
-def crear_solicitud_cotizacion(cliente, items, observaciones="", canal_origen=CanalOrigen.PORTAL):
+def crear_solicitud_cotizacion(cliente, items, observaciones="", canal_origen=CanalOrigen.PORTAL, direccion_despacho=""):
     """Crea una solicitud con folio único y estado inicial Recibida (HU-20, HU-22, RF-28)."""
     if not items:
         raise ValidationError("La solicitud debe contener al menos un producto.")
@@ -98,6 +98,7 @@ def crear_solicitud_cotizacion(cliente, items, observaciones="", canal_origen=Ca
         canal_origen=canal_origen,
         estado=EstadoSolicitud.RECIBIDA,
         observaciones=str(observaciones)[:1000].strip(),
+        direccion_despacho=str(direccion_despacho)[:255].strip(),
     )
 
     for item in items:
@@ -225,7 +226,7 @@ def emitir_cotizacion_cliente(
 
 
 @transaction.atomic
-def aceptar_cotizacion_cliente(cotizacion_cliente, oc_cliente_numero, canal=CanalOrigen.PORTAL):
+def aceptar_cotizacion_cliente(cotizacion_cliente, oc_cliente_numero, canal=CanalOrigen.PORTAL, comprobante_tributario=None):
     """Acepta una cotización vigente, congela el margen esperado y crea el pedido (HU-24, RF-33)."""
     solicitud = cotizacion_cliente.solicitud
 
@@ -253,6 +254,7 @@ def aceptar_cotizacion_cliente(cotizacion_cliente, oc_cliente_numero, canal=Cana
         folio=generar_folio("PED"),
         cotizacion=cotizacion_cliente,
         oc_cliente_numero=str(oc_cliente_numero).strip(),
+        comprobante_tributario=comprobante_tributario,
         canal_aceptacion=canal,
         estado=EstadoPedido.ACEPTADO,
         costo_total_neto=costo_total,

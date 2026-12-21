@@ -11,13 +11,18 @@ from django.urls import path
 from rest_framework.routers import SimpleRouter
 
 from .views import (
+    CategoriaAdminDetailView,
     CategoriaAdminListCreateView,
     CategoriaPublicaListView,
     ProductoAdminDetailView,
     ProductoAdminListCreateView,
     ProductoViewSet,
     ProveedorAdminListCreateView,
+    TransportistaAdminListCreateView,
+    TransportistaAdminDetailView,
     ValidarFichaTecnicaView,
+    ProductoAdminImagenesView,
+    ProductoAdminImagenDetalleView,
 )
 
 # Agrupa los nombres de estas rutas bajo "catalogo" para distinguirlas
@@ -38,9 +43,24 @@ urlpatterns = [
         name="admin-categorias",
     ),
     path(
+        "admin/categorias/<int:categoria_id>/",
+        CategoriaAdminDetailView.as_view(),
+        name="admin-categoria-detalle",
+    ),
+    path(
         "admin/proveedores/",
         ProveedorAdminListCreateView.as_view(),
         name="admin-proveedores",
+    ),
+    path(
+        "admin/transportistas/",
+        TransportistaAdminListCreateView.as_view(),
+        name="admin-transportistas",
+    ),
+    path(
+        "admin/transportistas/<int:pk>/",
+        TransportistaAdminDetailView.as_view(),
+        name="admin-transportista-detalle",
     ),
     path(
         "admin/productos/",
@@ -56,5 +76,15 @@ urlpatterns = [
         "admin/productos/<int:producto_id>/validar-ficha/",
         ValidarFichaTecnicaView.as_view(),
         name="admin-producto-validar-ficha",
+    ),
+        path(
+        "admin/productos/<int:producto_id>/imagenes/",
+        ProductoAdminImagenesView.as_view(),
+        name="admin-producto-imagenes",
+    ),
+    path(
+        "admin/productos/<int:producto_id>/imagenes/<int:imagen_id>/",
+        ProductoAdminImagenDetalleView.as_view(),
+        name="admin-producto-imagen-detalle",
     ),
 ] + router.urls

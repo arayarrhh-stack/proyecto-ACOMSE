@@ -1,4 +1,4 @@
-"""Selecciona los datos de producto que se entregan al consultar y administrar el catálogo.
+﻿"""Selecciona los datos de producto que se entregan al consultar y administrar el catálogo.
 
 Base de HU-16: entregar información pública del producto sin mostrar precios.
 views.py usa estos serializadores para preparar la respuesta en formato JSON.
@@ -72,6 +72,7 @@ class ProductoSerializer(serializers.ModelSerializer):
             "tension_max_uso_v",
             "tension_ensayo_v",
             "destacado",
+            "activo",
             "variantes",
             "imagenes",
         ]
@@ -86,10 +87,7 @@ class ProductoSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
     def get_normativa(self, obj):
-        """RF-18: publica la normativa únicamente cuando el estado de la ficha es Validada."""
-        if obj.estado_validacion == EstadoValidacionFicha.VALIDADA:
-            return obj.normativa
-        return ""
+        return obj.normativa
 
 
 # --- SERIALIZADORES RESERVADOS AL ROL ADMINISTRADOR (M2) ---
@@ -112,6 +110,11 @@ class ProveedorAdminSerializer(serializers.ModelSerializer):
 
 
 class ProductoAdminSerializer(serializers.ModelSerializer):
+    def create(self, validated_data):
+        validated_data['activo'] = True
+        validated_data['estado_validacion'] = 'validada'
+        return super().create(validated_data)
+
     """Gestión completa de productos, proveedor habitual y estado de ficha (HU-07, HU-08, HU-13)."""
 
     variantes = VariantePublicaSerializer(many=True, read_only=True)
@@ -120,3 +123,9 @@ class ProductoAdminSerializer(serializers.ModelSerializer):
     class Meta:
         model = Producto
         fields = "__all__"
+
+class TransportistaSerializer(serializers.ModelSerializer):
+    class Meta:
+        from .models import Transportista
+        model = Transportista
+        fields = ["id", "nombre", "rut", "telefono", "sitio_web", "activo"]

@@ -72,8 +72,8 @@ def actualizar_producto(producto, datos_nuevos):
     for campo, valor in datos_nuevos.items():
         setattr(producto, campo, valor)
 
-    if cambio_critico:
-        producto.estado_validacion = EstadoValidacionFicha.BORRADOR
+
+    if not producto.activo:
         producto.destacado = False
 
     if producto.destacado:

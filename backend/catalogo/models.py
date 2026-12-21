@@ -109,7 +109,7 @@ class Producto(models.Model):
 
     # HU-07 / RF-09: atributos críticos de seguridad eléctrica (Tabla 7).
     normativa = models.CharField(max_length=200, blank=True, default="")
-    clase_dielectrica = models.CharField(max_length=10, blank=True, default="")
+    clase_dielectrica = models.CharField(max_length=50, blank=True, default="")
     tension_max_uso_v = models.PositiveIntegerField(null=True, blank=True)
     tension_ensayo_v = models.PositiveIntegerField(null=True, blank=True)
 
@@ -171,3 +171,18 @@ class ImagenProducto(models.Model):
 
     class Meta:
         ordering = ["-es_principal", "orden", "id"]
+
+class Transportista(models.Model):
+    """Empresa transportista o servicio de paqueter?a para despachos."""
+
+    nombre = models.CharField(max_length=120, unique=True)
+    rut = models.CharField(max_length=15, blank=True, default="")
+    telefono = models.CharField(max_length=30, blank=True, default="")
+    sitio_web = models.CharField(max_length=150, blank=True, default="")
+    activo = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["nombre"]
+
+    def __str__(self):
+        return self.nombre
